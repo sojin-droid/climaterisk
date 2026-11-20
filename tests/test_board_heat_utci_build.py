@@ -25,7 +25,7 @@ STATIONS = pd.DataFrame({"stnId": [108], "name": ["서울"], "lat": [37.57], "lo
 
 
 def row(
-    stn: int, present: float | None, fut: float | None, years: int = 20, status: str = "OK"
+    stn: int, present: float | None, fut: float | None, years: int = 20, status: str = "HAZARD_ONLY"
 ) -> dict[str, Any]:
     return {
         "station_id": stn,
@@ -98,6 +98,7 @@ def test_station_with_foreign_row_is_null() -> None:
     )[0]
     assert p["id"] == 108 and set(p["values"].values()) == {None}
     assert "119" in p["reason"]
+    assert p["n_valid_years"] is None and p["radiation_station_id"] is None
 
 
 def test_short_record_and_no_data_are_null_not_zero() -> None:

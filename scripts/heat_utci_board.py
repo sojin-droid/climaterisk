@@ -56,7 +56,7 @@ def _ssp_label(ssp: str) -> str:
 
 
 def _ssps(cfg: dict[str, Any]) -> list[str]:
-    return [str(v) for v in cfg["future"]["scenario_keys"].values()]
+    return [str(s) for s in cfg["future"]["caches"]]
 
 
 def layer_keys(cfg: dict[str, Any]) -> list[dict[str, Any]]:
@@ -195,7 +195,10 @@ def assemble_points(
                 fut = _num(rows[s].get("utci_days_ge38_future"))
                 values[fut_keys[s]] = fut
                 values[f"{s}_change"] = None if fut is None or present is None else fut - present
-        rad = first.get("radiation_station_id")
+        foreign = first.get("station_id") != stn
+        if foreign:  # neighbour's row: carry nothing from it
+            n_years = None
+        rad = None if foreign else first.get("radiation_station_id")
         points.append(
             {
                 "id": stn,
