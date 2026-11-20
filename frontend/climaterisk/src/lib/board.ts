@@ -53,6 +53,10 @@ export interface BoardMeta {
   res_deg?: number;
   display_factor?: number;
   missing_tiles?: unknown[];
+  /** Flood-map layers: first zoom at which the polygons are fetched, and the widest view served (degrees). */
+  min_zoom?: number;
+  max_span_deg?: number;
+  families?: string[];
   hazard_source: string;
   boundary_source: string;
   use_tier: string;
@@ -197,6 +201,69 @@ export async function getGridLookup(layer: string, lon: number, lat: number): Pr
 export const gridImageUrl = (layer: string, key: string) =>
   `/api/board/layers/${encodeURIComponent(layer)}/image?key=${encodeURIComponent(key)}`;
 
+/** One class polygon set of a flood-map view: `code` is the SEG_CODE class (N330 ...). */
+export interface FloodmapFeature {
+  type: "Feature";
+  geometry: { type: "MultiPolygon"; coordinates: unknown };
+  properties: { code: string; band: string | null; family: string; basin: string; rp: number };
+}
+
+export interface FloodmapNoMap {
+  basin: string;
+  family: string;
+  rp: number;
+  reason: "no_file_for_rp" | "empty_file" | "map_unreadable" | string;
+}
+
+/** Response of GET /api/board/floodmap (official flood-map polygons of one view, never stored). */
+export interface FloodmapView {
+  type: "FeatureCollection";
+  features: FloodmapFeature[];
+  layer: string;
+  rp: number;
+  files_read: string[];
+  basins_in_view: unknown;
+  no_map: FloodmapNoMap[];
+  unreadable: { file: string; reason: string }[];
+  notes: string[];
+}
+
+/** The server refused the view (400 / 403 / 413 / 503); `message` is its Korean `detail`. */
+export class FloodmapRefusedError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/**
+ * Flood-map polygons of the current view. The licence (공공누리 제4유형) forbids keeping them:
+ * `cache: "no-store"` and no module-level cache (unlike `getBoardGeojson`); callers keep only
+ * the latest view in component state. `bbox` is [west, south, east, north] in degrees.
+ */
+export async function getFloodmapView(
+  layer: string,
+  rp: number,
+  bbox: [number, number, number, number],
+  signal: AbortSignal,
+): Promise<FloodmapView> {
+  const url = `/api/board/floodmap?layer=${encodeURIComponent(layer)}&rp=${rp}&bbox=${bbox.map((v) => v.toFixed(5)).join(",")}`;
+  const resp = await fetch(url, { signal, cache: "no-store" });
+  if (!resp.ok) {
+    let detail = `GET floodmap → ${resp.status}`;
+    try {
+      const body = (await resp.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      // keep the status text
+    }
+    if ([400, 403, 413, 503].includes(resp.status)) throw new FloodmapRefusedError(resp.status, detail);
+    throw new Error(detail);
+  }
+  return (await resp.json()) as FloodmapView;
+}
+
 export const getBoardRegion = (layer: string, code: string) =>
   getJson<BoardRegion>(
     `/api/board/layers/${encodeURIComponent(layer)}/regions/${encodeURIComponent(code)}`,
@@ -243,6 +310,8 @@ export interface PaletteQuantity {
   zero_means_none?: boolean;
   stages?: { leq: number; step: number; name: string; label: string }[];
   above_last?: { use: string; name: string; label: string };
+  /** Class-code quantities (flood-map depth class): one class per code, `step` indexes the family ramp. */
+  codes?: Record<string, { step: number; label: string }>;
 }
 
 export interface PaletteSpec {
@@ -321,6 +390,10 @@ export function paletteClasses(spec: PaletteSpec, quantity: string, family?: str
     out.push({ upTo: null, color: spec.shared.zero.color, label: q.above_last?.label ?? "" });
     return out;
   }
+  if (q.codes) {
+    const ramp = rampOf(spec, q);
+    return Object.values(q.codes).map((c) => ({ upTo: null, color: ramp[c.step], label: c.label }));
+  }
   const ramp = rampOf(spec, q, family);
   const breaks = q.breaks ?? [];
   return (q.steps ?? []).map((step, i) => ({
@@ -328,6 +401,13 @@ export function paletteClasses(spec: PaletteSpec, quantity: string, family?: str
     color: ramp[step],
     label: i === 0 ? `≤ ${num(breaks[0])}` : i < breaks.length ? `${num(breaks[i - 1])} – ${num(breaks[i])}` : `> ${num(breaks[breaks.length - 1])}`,
   }));
+}
+
+/** Hex colour of a class code of a `codes` quantity; null or an unknown code -> shared.null. */
+export function codeColor(spec: PaletteSpec, quantity: string, code: string | null | undefined): string {
+  const q = quantityOf(spec, quantity);
+  const hit = code ? q.codes?.[code] : undefined;
+  return hit ? rampOf(spec, q)[hit.step] : spec.shared.null.color;
 }
 
 /** Hex colour of a value (the identical rule to `climaterisk.board.palette.color`). */
