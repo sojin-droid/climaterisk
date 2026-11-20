@@ -39,6 +39,14 @@ def test_missing_tile_is_not_sea() -> None:
     assert np.isnan(d[0, 2]) and d[0, 3] == 0.0 and d[0, 1] == pytest.approx(0.8)
 
 
+def test_nan_elevation_outside_sea_mask_is_nan_not_zero() -> None:
+    z = np.array([[np.nan, np.nan, 0.2, 3.0]], np.float32)
+    sea = np.array([[True, False, False, False]])  # col 1: NaN elevation, not flagged sea/missing
+    d = cc.connected_depth(z, 1.0, sea, np.zeros_like(sea))
+    assert np.isnan(d[0, 1])
+    assert d[0, 2] == pytest.approx(0.8) and d[0, 3] == 0.0
+
+
 def _fake_load_tile(la: int, lo: int, *, allow_download: bool) -> tuple[np.ndarray, np.ndarray]:
     assert allow_download is False
     if (la, lo) == (37, 130):

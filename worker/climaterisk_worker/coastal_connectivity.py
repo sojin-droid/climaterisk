@@ -201,7 +201,8 @@ def connected_depth(
     datum_a = np.broadcast_to(np.asarray(datum, dtype=np.float32), z.shape)
     depth = np.zeros(z.shape, dtype=np.float32)
     depth[tidal] = np.maximum(datum_a[tidal] - z[tidal], 0.0)
-    depth[sea_in | missing] = np.nan
+    # NaN elevation is sea for connectivity (tidal_mask) but is no data here, never 0
+    depth[sea_in | missing | np.isnan(z)] = np.nan
     return depth
 
 
