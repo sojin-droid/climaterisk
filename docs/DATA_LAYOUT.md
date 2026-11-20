@@ -31,6 +31,11 @@ backend, the CLIMADA worker, the scripts and the tests). No other code builds a 
     calibrations/                     persisted impact-function calibrations (next to hazard_db)
     municipality/                     derived municipality products (V0.3 office points)
     board/                            visual-board national layers (<layer>.geojson + <layer>.meta.json; scripts/board_layer.py)
+                                      rank-1 layers (scripts/heat_utci_board.py, scripts/coastal_khoa_board.py):
+                                      heat_utci_stations_kor.{board,meta}.json (UTCI points), coastal_khoa_kor.{board,meta}.json +
+                                      coastal_khoa_kor.grid.npz (KHOA coastal grid, 8.2 MB measured 2026-11-20). The flood-map view
+                                      layers (floodmap_river_kor, floodmap_urban_kor) write NOTHING here or anywhere: official maps are
+                                      read in memory per view (공공누리 제4유형, display on this machine only; see VISUAL_BOARD_KO.md 8.3)
     case_twins/                       case-twin summaries + figures (<id>/summary.json, PNGs; built on the twin branch, read-only on the board)
     drought/                          agricultural drought v0 (pieces, per-year SPEI stage, 시군구 summary; scripts/drought_agri.py)
   cache/                              regenerable caches
