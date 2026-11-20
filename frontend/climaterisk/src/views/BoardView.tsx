@@ -48,9 +48,11 @@ import {
   type BoardLiteratureRow,
   type BoardCaseSummary,
   type BoardStatus,
+  type BoardStationCollection,
   type LadderId,
   type LadderRung,
 } from "../lib/board";
+import { StationList, StationPanel, UtciStationLayer, type Station } from "./board/UtciStations";
 import { OFFLINE_MAP_NOTE, useOffline } from "../lib/offline";
 
 const fmt = (v: number | null | undefined, units: string) =>
@@ -200,7 +202,7 @@ function ResolutionLadder({
 }) {
   if (rungs.length === 0) return null;
   const extra = (id: LadderId): string => {
-    if (id === "national" && meta) return `현재 층 격자 약 ${meta.cell_km_ns.toFixed(1)}×${meta.cell_km_ew.toFixed(1)} km`;
+    if (id === "national" && meta) return (meta.cell_km_ns !== null ? `현재 층 격자 약 ${meta.cell_km_ns.toFixed(1)}×${(meta.cell_km_ew ?? meta.cell_km_ns).toFixed(1)} km` : "현재 층은 관측소 지점(격자 없음)");
     if (id === "case" && cases.length > 0) return cases.map((c) => `${c.name.split(" · ")[0]} ${c.cell_m} m`).join(" · ");
     return "";
   };
@@ -287,7 +289,7 @@ function CasePage({
         </span>
       </div>
       <div className="hint" data-testid="case-resolution">
-        {meta ? `전국 격자(${meta.label ?? meta.layer}) 약 ${meta.cell_km_ns.toFixed(1)}×${meta.cell_km_ew.toFixed(1)} km vs 사례 ${data.cell_m} m` : `사례 ${data.cell_m} m`} — 해상도와 방법이 달라 전국 결과와 합산·비교할 수 없습니다.
+        {meta && meta.cell_km_ns !== null ? `전국 격자(${meta.label ?? meta.layer}) 약 ${meta.cell_km_ns.toFixed(1)}×${(meta.cell_km_ew ?? meta.cell_km_ns).toFixed(1)} km vs 사례 ${data.cell_m} m` : `사례 ${data.cell_m} m`} — 해상도와 방법이 달라 전국 결과와 합산·비교할 수 없습니다.
       </div>
       <ResolutionLadder rungs={rungs} active="case" meta={meta} cases={cases} />
 
@@ -498,6 +500,8 @@ export function BoardView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<BoardLookup | null>(null);
+  // points layers: the station picked from the map or the list
+  const [station, setStation] = useState<Station | null>(null);
   // the clicked coordinate (what the lookup was asked for) and the add-as-asset form state
   const [pickedAt, setPickedAt] = useState<{ lon: number; lat: number } | null>(null);
   const [assetName, setAssetName] = useState("");
@@ -574,6 +578,7 @@ export function BoardView({
       });
     }
     setPicked(null);
+    setStation(null);
     setRegion(null);
     setOutside(false);
     setLitpopOn(false);
@@ -693,6 +698,10 @@ export function BoardView({
   );
 
   const change = quantity === "change";
+  // difference-in-days palette (UTCI change): same rule as `change`, none of its ratio statuses
+  const changeDays = quantity === "change_days";
+  const isPoints = meta?.layer_kind === "points";
+  const pointsFc = isPoints && fc && meta && fcFor === `${meta.layer}|${key}` ? (fc as unknown as BoardStationCollection) : null;
 
   const style = (f?: { properties?: { value?: number | null; status?: BoardStatus | null } }): PolylineOptions => {
     if (!palettes || !quantity) return {};
@@ -746,7 +755,10 @@ export function BoardView({
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
           )}
-          {fc && meta && palettes && quantity && key !== null && fcFor === `${meta.layer}|${key}` && (
+          {isPoints && pointsFc && palettes && quantity && (
+            <UtciStationLayer key={`pt-${fcFor}|${quantity}`} fc={pointsFc} palettes={palettes} quantity={quantity} onPick={setStation} />
+          )}
+          {!isPoints && fc && meta && palettes && quantity && key !== null && fcFor === `${meta.layer}|${key}` && (
             <GeoJSON key={`${fcFor}|${quantity}`} data={fc as never} style={style as never} />
           )}
           {litpopOn && meta?.litpop && fc && palettes && fcFor === `${meta.layer}|${key}` && (
@@ -784,7 +796,7 @@ export function BoardView({
           {cases.map((c) => (
             <CasePin key={c.id} c={c} onOpen={(id) => c.available && askCase(id)} />
           ))}
-          <ClickLookup onPick={pickPoint} />
+          {!isPoints && <ClickLookup onPick={pickPoint} />}
         </MapContainer>
       </div>
 
@@ -952,10 +964,14 @@ export function BoardView({
 
             <div aria-label="배지" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div className="hint" data-testid="badge-resolution">
-                {metric ? (
-                  <strong>기상 격자 1/{Math.round(3600 / meta.resolution_arcsec)}° ≈ {meta.cell_km_ns.toFixed(1)}×{meta.cell_km_ew.toFixed(1)} km</strong>
+                {isPoints ? (
+                  <strong>관측소 지점 (격자 없음) · {meta.n_stations ?? pointsFc?.features.length ?? 0}개 관측소</strong>
+                ) : meta.resolution_arcsec === null || meta.cell_km_ns === null ? (
+                  <strong>격자 정보 없음</strong>
+                ) : metric ? (
+                  <strong>기상 격자 1/{Math.round(3600 / meta.resolution_arcsec)}° ≈ {meta.cell_km_ns.toFixed(1)}×{(meta.cell_km_ew ?? meta.cell_km_ns).toFixed(1)} km</strong>
                 ) : (
-                  <strong>재해 격자 {Math.round(meta.resolution_arcsec)}″ ≈ {meta.cell_km_ns.toFixed(1)}×{meta.cell_km_ew.toFixed(1)} km</strong>
+                  <strong>재해 격자 {Math.round(meta.resolution_arcsec)}″ ≈ {meta.cell_km_ns.toFixed(1)}×{(meta.cell_km_ew ?? meta.cell_km_ns).toFixed(1)} km</strong>
                 )}
               </div>
               <div className="hint" data-testid="badge-tier">
@@ -1016,6 +1032,8 @@ export function BoardView({
                 범례 · Legend
                 {change && palettes
                   ? ` — ${palettes.change.label}`
+                  : changeDays && palettes
+                    ? ` — ${palettes.change_days.label} (${palettes.change_days.units})`
                   : quantity && palettes?.quantities[quantity]
                     ? ` — ${palettes.quantities[quantity].label} (${palettes.quantities[quantity].units})`
                     : ""}
@@ -1037,7 +1055,7 @@ export function BoardView({
                     )}
                   </>
                 )}
-                {palettes && quantity && !change && !palettes.quantities[quantity] && (
+                {palettes && quantity && !change && !changeDays && !palettes.quantities[quantity] && (
                   <div className="hint" role="alert">알 수 없는 색 기준: {quantity}</div>
                 )}
                 {palettes && !quantity && (
@@ -1047,7 +1065,7 @@ export function BoardView({
                   <LegendRow
                     key={`${c.color}|${c.label}`}
                     color={c.color}
-                    label={change || (quantity && palettes?.quantities[quantity]?.stages) ? c.label : `${c.label} ${palettes?.quantities[quantity ?? ""]?.units ?? ""}`}
+                    label={change || changeDays || (quantity && palettes?.quantities[quantity]?.stages) ? c.label : `${c.label} ${palettes?.quantities[quantity ?? ""]?.units ?? ""}`}
                   />
                 ))}
               </div>
@@ -1056,17 +1074,39 @@ export function BoardView({
                   {palettes.change.basis}
                 </div>
               )}
+              {changeDays && palettes && (
+                <div className="hint" data-testid="legend-basis" style={{ marginTop: 4, fontSize: 11 }}>
+                  {palettes.change_days.basis}
+                </div>
+              )}
               {!change && quantity && palettes?.quantities[quantity]?.basis && (
                 <div className="hint" data-testid="legend-basis" style={{ marginTop: 4, fontSize: 11 }}>
                   {palettes.quantities[quantity].basis}
                 </div>
               )}
               <div className="hint" style={{ marginTop: 4 }}>
-                격자 값 그대로 칠하며 평균하지 않습니다. 시군구 경계에 걸친 칸은 조각으로 나뉘고 값은 같습니다.
+                {isPoints
+                  ? "관측소 지점에만 칠합니다. 지점 사이는 보간하지 않으며 지도의 빈 곳에는 값이 없습니다."
+                  : "격자 값 그대로 칠하며 평균하지 않습니다. 시군구 경계에 걸친 칸은 조각으로 나뉘고 값은 같습니다."}
               </div>
             </div>
 
-            <div data-testid="pick-panel">
+            {isPoints && pointsFc && (
+              <div data-testid="station-section" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div className="section-title">관측소 · Stations</div>
+                <StationList fc={pointsFc} onPick={setStation} />
+                {station ? (
+                  <>
+                    <StationPanel station={station} meta={meta} keys={metricKeys} spec={palettes} />
+                    {activeKey && <div className="hint" data-testid="active-key-note">지도에 표시 중: {activeKey.label}</div>}
+                  </>
+                ) : (
+                  <div className="hint">관측소를 목록에서 고르거나 지도의 원을 클릭하세요.</div>
+                )}
+              </div>
+            )}
+
+            <div data-testid="pick-panel" hidden={isPoints}>
               <div className="section-title">지점 조회 · Lookup</div>
               {!picked && !outside && <div className="hint">지도를 클릭하세요. (Click the map.)</div>}
               {outside && <div className="hint">이 지점에는 재해 자료 조각이 없습니다.</div>}

@@ -9,7 +9,8 @@ Algorithm:
     $s_0 \\dots s_n$: $v$ null/NaN -> null colour; $v = 0$ and ``zero_means_none`` -> zero
     colour; else class $i = \\min\\{ j : v \\le b_j \\}$ ($i = n$ if $v > b_{n-1}$), colour
     ``ramp[s_i]``. ``spei_stage``: first stage (driest first) with $v \\le leq$, else zero.
-    ``change``: the same rule on the ratio with ``change.colors``.
+    ``change``: the same rule on the ratio with ``change.colors``; ``change_days``: on a
+    difference in days with ``change_days.colors``.
     ASCII: class = number of breaks strictly below v; colour = ramp[steps[class]].
 """
 
@@ -23,6 +24,7 @@ from typing import Any
 from climaterisk.config import get_settings
 
 PALETTE_FILE = "board_palettes.json"
+_CHANGE_SECTIONS = ("change", "change_days")
 
 
 @lru_cache(maxsize=1)
@@ -76,8 +78,8 @@ def classes(quantity: str, family: str | None = None) -> list[dict[str, Any]]:
         KeyError: Unknown quantity (or a ``loss_ratio`` call without a known family).
     """
     spec = load_palettes()
-    if quantity == "change":
-        ch = spec["change"]
+    if quantity in _CHANGE_SECTIONS:
+        ch = spec[quantity]
         uppers: list[float | None] = [*ch["breaks"], None]
         return [
             {"up_to": u, "color": c, "label": lab}
@@ -126,11 +128,11 @@ def color(quantity: str, value: float | None, family: str | None = None) -> str:
     """
     spec = load_palettes()
     shared = spec["shared"]
-    if quantity == "change":
+    if quantity in _CHANGE_SECTIONS:
         if _is_null(value):
             return str(shared["null"]["color"])
         assert value is not None
-        ch = spec["change"]
+        ch = spec[quantity]
         return str(ch["colors"][_class_index(ch["breaks"], value)])
     q = _quantity(spec, quantity)
     if _is_null(value):

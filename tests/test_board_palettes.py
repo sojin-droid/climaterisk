@@ -192,4 +192,14 @@ def test_exported_layers_name_known_quantities() -> None:
         layer = store.load_layer(meta["layer"])
         for k in store.layer_keys(layer):
             q = store.key_quantity(layer, k)
-            assert q in SPEC["quantities"] or q == "change", (meta["layer"], k)
+            assert q in SPEC["quantities"] or q in {"change", "change_days"}, (meta["layer"], k)
+
+
+def test_change_days_rule() -> None:
+    cd = SPEC["change_days"]
+    assert palette.color("change_days", 0.0) == cd["colors"][3]
+    assert palette.color("change_days", 25.0) == cd["colors"][-1]
+    assert palette.color("change_days", None) == SPEC["shared"]["null"]["color"]
+    assert [c["label"] for c in palette.classes("change_days")] == cd["labels"]
+    assert math.hypot(*_oklab(cd["colors"][3])[1:]) < 0.01
+    assert palette.color("utci_days_per_year", 0.0) == SPEC["shared"]["zero"]["color"]

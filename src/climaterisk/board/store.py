@@ -95,6 +95,11 @@ def is_metric(layer: dict[str, Any]) -> bool:
     return bool(layer["meta"].get("key_kind", "return_period") == "metric")
 
 
+def layer_kind(layer: dict[str, Any]) -> str:
+    """Kind of a layer: ``meta.layer_kind`` (``points`` ...), ``"pieces"`` when absent."""
+    return str(layer["meta"].get("layer_kind", "pieces"))
+
+
 def layer_keys(layer: dict[str, Any]) -> list[str]:
     """Value keys of a layer: metric keys in file order, or the kept return periods."""
     meta = layer["meta"]
@@ -158,6 +163,8 @@ def geojson(layer: dict[str, Any], key: float | str) -> dict[str, Any]:
         ValueError: Unknown key (see ``_resolve_key``).
     """
     vkey = _resolve_key(layer, key)
+    if layer_kind(layer) == "points":
+        return _points_geojson(layer, vkey)
     features = []
     for piece in layer["pieces"]:
         polys = piece["polygons"]
@@ -184,6 +191,27 @@ def geojson(layer: dict[str, Any], key: float | str) -> dict[str, Any]:
     return {"type": "FeatureCollection", "features": features}
 
 
+def _points_geojson(layer: dict[str, Any], vkey: str) -> dict[str, Any]:
+    """Point features of a points layer; ``value`` is ``values[vkey]``, null kept as None."""
+    features = [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [pt["lon"], pt["lat"]]},
+            "properties": {
+                "id": pt["id"],
+                "name": pt["name"],
+                "value": pt["values"].get(vkey),
+                "values": pt["values"],
+                "n_valid_years": pt.get("n_valid_years"),
+                "radiation_station_id": pt.get("radiation_station_id"),
+                "reason": pt.get("reason"),
+            },
+        }
+        for pt in layer["points"]
+    ]
+    return {"type": "FeatureCollection", "features": features}
+
+
 def _in_ring(x: float, y: float, ring: _Ring) -> bool:
     inside = False
     n = len(ring)
@@ -202,8 +230,13 @@ def _in_polygon(x: float, y: float, rings: list[_Ring]) -> bool:
 
 
 def lookup(layer: dict[str, Any], lon: float, lat: float) -> dict[str, Any] | None:
-    """The piece containing ``(lon, lat)`` (even-odd, holes excluded) or ``None``."""
+    """The piece containing ``(lon, lat)`` (even-odd, holes excluded) or ``None``.
+
+    A points layer has no value between stations: always ``None``.
+    """
     meta = layer["meta"]
+    if layer_kind(layer) == "points":
+        return None
     for piece in layer["pieces"]:
         for poly, (x0, y0, x1, y1) in zip(piece["polygons"], piece["_boxes"], strict=True):
             if x0 <= lon <= x1 and y0 <= lat <= y1 and _in_polygon(lon, lat, poly):

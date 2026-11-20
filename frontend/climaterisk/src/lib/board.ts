@@ -1,8 +1,8 @@
 // Visual board (docs/VISUAL_BOARD_KO.md): REST client + colour classes for the national
 // hazard pieces. Pieces keep their hazard-grid-cell value; nothing is averaged here.
 
-/** "share" 0..1 frequency, "spei" index value, "level" a physical quantity, "ratio" a future / base change. */
-export type BoardScale = "share" | "spei" | "level" | "ratio";
+/** "share" 0..1 frequency, "spei" index value, "level" a physical quantity, "ratio" a future / base change, "difference" a future − base change (days). */
+export type BoardScale = "share" | "spei" | "level" | "ratio" | "difference";
 
 export interface BoardKey {
   key: string;
@@ -35,9 +35,18 @@ export interface BoardMeta {
   periods_kept: number[];
   max_supported: number | null;
   record_years: number | null;
-  resolution_arcsec: number;
-  cell_km_ns: number;
-  cell_km_ew: number;
+  /** null on layers without a hazard grid (stations). */
+  resolution_arcsec: number | null;
+  cell_km_ns: number | null;
+  cell_km_ew: number | null;
+  /** "pieces" (default): grid cell x 시군구 polygons; "points": station points, no value between them. */
+  layer_kind?: "pieces" | "points" | "grid" | "floodmap";
+  /** Reading limit shown next to the values (points layers). */
+  risk_caveat?: string;
+  method_id?: string;
+  /** Points layers: stations drawn / stations with a value. */
+  n_stations?: number;
+  n_with_value?: number;
   hazard_source: string;
   boundary_source: string;
   use_tier: string;
@@ -112,6 +121,26 @@ export interface BoardFeature {
 export interface BoardCollection {
   type: "FeatureCollection";
   features: BoardFeature[];
+}
+
+/** One station of a points layer (`store.geojson` on a points layer). */
+export interface BoardStationFeature {
+  type: "Feature";
+  geometry: { type: "Point"; coordinates: [number, number] };
+  properties: {
+    id: number;
+    name: string;
+    value: number | null;
+    values: BoardValues;
+    n_valid_years: number | null;
+    radiation_station_id: number | null;
+    reason: string | null;
+  };
+}
+
+export interface BoardStationCollection {
+  type: "FeatureCollection";
+  features: BoardStationFeature[];
 }
 
 async function getJson<T>(url: string): Promise<T> {
@@ -189,6 +218,8 @@ export interface PaletteSpec {
   perils: Record<string, string>;
   quantities: Record<string, PaletteQuantity>;
   change: { label: string; basis: string; breaks: number[]; colors: string[]; labels: string[] };
+  /** Same rule as `change`, on a difference in days. */
+  change_days: { label: string; units: string; basis: string; breaks: number[]; colors: string[]; labels: string[] };
 }
 
 export interface PaletteClass {
@@ -236,8 +267,8 @@ const num = (x: number) => String(x);
 
 /** Legend classes of a quantity in class order (spei_stage: driest first, then "없음"). */
 export function paletteClasses(spec: PaletteSpec, quantity: string, family?: string): PaletteClass[] {
-  if (quantity === "change") {
-    const ch = spec.change;
+  if (quantity === "change" || quantity === "change_days") {
+    const ch = spec[quantity];
     return ch.colors.map((color, i) => ({ upTo: ch.breaks[i] ?? null, color, label: ch.labels[i] }));
   }
   const q = quantityOf(spec, quantity);
@@ -263,9 +294,10 @@ export function paletteColor(
   value: number | null | undefined,
   family?: string,
 ): string {
-  if (quantity === "change") {
+  if (quantity === "change" || quantity === "change_days") {
     if (isNull(value)) return spec.shared.null.color;
-    return spec.change.colors[classIndex(spec.change.breaks, value)];
+    const ch = spec[quantity];
+    return ch.colors[classIndex(ch.breaks, value)];
   }
   const q = quantityOf(spec, quantity);
   if (isNull(value)) return spec.shared.null.color;
@@ -303,6 +335,13 @@ export function fmtChange(
   if (status === "base_zero") return spec?.shared.base_zero.label ?? "기준 0 · 배율 없음";
   if (status === "both_zero") return spec?.shared.zero.label ?? "0 · 영향 없음";
   return "자료 없음";
+}
+
+/** "12.0 일/년" for a level, "+8.5일" / "−1.0일" for a difference, "값 없음" for null. */
+export function fmtDays(v: number | null | undefined, scale: BoardScale): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return "값 없음";
+  if (scale === "difference") return `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(1)}일`;
+  return `${v.toFixed(1)} 일/년`;
 }
 
 /** Stage name of a SPEI value (spec `stages[].name`, `above_last.name`). */
