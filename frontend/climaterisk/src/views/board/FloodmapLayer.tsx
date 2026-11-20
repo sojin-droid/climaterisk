@@ -8,6 +8,7 @@ import { GeoJSON, useMap } from "react-leaflet";
 import {
   FloodmapRefusedError,
   codeColor,
+  codeOpacity,
   getFloodmapView,
   type BoardMeta,
   type FloodmapView,
@@ -22,13 +23,18 @@ export type FloodmapState =
   | { kind: "error"; message: string };
 
 /** What the side panel needs of a view: no geometry (the polygons stay inside the layer). */
-export type FloodmapSummary = Pick<FloodmapView, "files_read" | "no_map" | "unreadable" | "notes">;
+export type FloodmapSummary = Pick<
+  FloodmapView,
+  "files_read" | "no_map" | "unreadable" | "notes" | "n_unknown_class" | "unknown_codes"
+>;
 
 const summarise = (v: FloodmapView): FloodmapSummary => ({
   files_read: v.files_read,
   no_map: v.no_map,
   unreadable: v.unreadable,
   notes: v.notes,
+  n_unknown_class: v.n_unknown_class ?? 0,
+  unknown_codes: v.unknown_codes ?? [],
 });
 
 const DEBOUNCE_MS = 300;
@@ -119,7 +125,7 @@ export function FloodmapLayer({
       interactive={false}
       style={((f?: { properties?: { code?: string } }) => ({
         fillColor: codeColor(palettes, quantity, f?.properties?.code ?? null),
-        fillOpacity: palettes.shared.fill_opacity,
+        fillOpacity: codeOpacity(palettes, quantity, f?.properties?.code ?? null),
         weight: 0,
         stroke: false,
         renderer,
@@ -133,6 +139,7 @@ const REASON_LABELS: Record<string, string> = {
   no_file_for_rp: "이 빈도의 지도 없음",
   empty_file: "빈 지도 파일",
   map_unreadable: "파일을 읽을 수 없음",
+  index_stale: "지도 목록(색인)이 오래됨 — 모델 탭 실행으로 갱신",
   crs_unsupported: "좌표계를 지원하지 않음",
 };
 const reasonText = (r: string) => REASON_LABELS[r] ?? r;
@@ -169,6 +176,11 @@ export function FloodmapPanel({ state, meta }: { state: FloodmapState | null; me
                 <li key={u.file}>{u.file}: {reasonText(u.reason)}</li>
               ))}
             </ul>
+          )}
+          {state.summary.n_unknown_class > 0 && (
+            <div className="hint" data-testid="floodmap-unknown-class">
+              등급 미상 조각 {state.summary.n_unknown_class}개 (코드 {state.summary.unknown_codes.join(", ")})
+            </div>
           )}
           {state.summary.notes.length > 0 && (
             <ul className="hint" data-testid="floodmap-notes" style={{ margin: 0, paddingLeft: 18 }}>

@@ -230,7 +230,7 @@ export interface FloodmapNoMap {
   basin: string;
   family: string;
   rp: number;
-  reason: "no_file_for_rp" | "empty_file" | "map_unreadable" | string;
+  reason: "no_file_for_rp" | "empty_file" | "map_unreadable" | "index_stale" | "crs_unsupported" | string;
 }
 
 /** Response of GET /api/board/floodmap (official flood-map polygons of one view, never stored). */
@@ -243,6 +243,9 @@ export interface FloodmapView {
   basins_in_view: unknown;
   no_map: FloodmapNoMap[];
   unreadable: { file: string; reason: string }[];
+  /** Features whose class code the palette does not list (`band` null): drawn as "등급 미상", not as no data. */
+  n_unknown_class: number;
+  unknown_codes: string[];
   notes: string[];
 }
 
@@ -330,6 +333,8 @@ export interface PaletteQuantity {
   above_last?: { use: string; name: string; label: string };
   /** Class-code quantities (flood-map depth class): one class per code, `step` indexes the family ramp. */
   codes?: Record<string, { step: number; label: string }>;
+  /** Style of a class code missing from `codes`: a ramp `step` drawn with its own lower `opacity`. */
+  unknown?: { step: number; opacity: number; label: string };
 }
 
 export interface PaletteSpec {
@@ -421,11 +426,23 @@ export function paletteClasses(spec: PaletteSpec, quantity: string, family?: str
   }));
 }
 
-/** Hex colour of a class code of a `codes` quantity; null or an unknown code -> shared.null. */
+/**
+ * Hex colour of a class code of a `codes` quantity. null -> shared.null; a code the quantity does not
+ * list -> its `unknown` style when it defines one (an unrecognised class is not "no data"), else shared.null.
+ */
 export function codeColor(spec: PaletteSpec, quantity: string, code: string | null | undefined): string {
   const q = quantityOf(spec, quantity);
   const hit = code ? q.codes?.[code] : undefined;
-  return hit ? rampOf(spec, q)[hit.step] : spec.shared.null.color;
+  if (hit) return rampOf(spec, q)[hit.step];
+  if (code && q.unknown) return rampOf(spec, q)[q.unknown.step];
+  return spec.shared.null.color;
+}
+
+/** Fill opacity of a class code: the shared fill opacity, or the `unknown` style's lower one. */
+export function codeOpacity(spec: PaletteSpec, quantity: string, code: string | null | undefined): number {
+  const q = quantityOf(spec, quantity);
+  if (code && !q.codes?.[code] && q.unknown) return q.unknown.opacity;
+  return spec.shared.fill_opacity;
 }
 
 /** Hex colour of a value (the identical rule to `climaterisk.board.palette.color`). */

@@ -70,8 +70,16 @@ async function setup(page: Page, onFloodmap: (route: Route, n: number) => Promis
   return { requested, geojson };
 }
 
+// Leaflet ignores a zoom request while a zoom animation runs, so each click waits for the zoom
+// level the app publishes (`data-zoom`, set on "zoomend") to reach its target before the next one.
 const zoomIn = async (page: Page, times: number) => {
-  for (let i = 0; i < times; i++) await page.getByRole("button", { name: "Zoom in" }).click();
+  const container = page.locator(".leaflet-container");
+  await expect(container).toHaveAttribute("data-zoom", /^\d+$/);
+  const start = Number(await container.getAttribute("data-zoom"));
+  for (let i = 1; i <= times; i++) {
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect(container).toHaveAttribute("data-zoom", String(start + i));
+  }
 };
 
 test("floodmap: zoom note, then polygons and no-map list at city zoom", async ({ page }) => {
@@ -149,4 +157,23 @@ test("floodmap: refused view shows the message", async ({ page }) => {
   await zoomIn(page, 6);
   await expect(page.getByTestId("floodmap-refused")).toContainText("보기가 너무 넓습니다: 확대하세요");
   await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("floodmap: unknown class code is drawn as 등급 미상, not as no data", async ({ page }) => {
+  await setup(page, (r) =>
+    r.fulfill({
+      json: { ...view(["a.zip"], "N999"), n_unknown_class: 1, unknown_codes: ["N999"] },
+      headers: { "cache-control": "no-store" },
+    }),
+  );
+  await page.goto("/?view=board");
+  await zoomIn(page, 6);
+  await expect(page.getByTestId("floodmap-unknown-class")).toContainText("N999");
+  await expect(page.getByTestId("legend-unknown-class")).toContainText("등급 미상");
+  const q = PALETTES.quantities.floodmap_depth_class;
+  const fill = PALETTES.families.water.ramp[q.unknown.step];
+  const polygon = page.locator(".leaflet-overlay-pane path").first();
+  await expect(polygon).toHaveAttribute("fill", fill);
+  await expect(polygon).toHaveAttribute("fill-opacity", String(q.unknown.opacity));
+  await expect(polygon).not.toHaveAttribute("fill", PALETTES.shared.null.color);
 });

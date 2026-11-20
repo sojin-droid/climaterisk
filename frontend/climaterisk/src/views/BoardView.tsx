@@ -34,6 +34,8 @@ import {
   roleBadgeText,
   keyQuantity,
   paletteClasses,
+  codeColor,
+  codeOpacity,
   paletteColor,
   rpKey,
   speiStageName,
@@ -495,6 +497,20 @@ function ClickLookup({ onPick }: { onPick: (lon: number, lat: number) => void })
   return null;
 }
 
+/** Publishes the settled zoom level as `data-zoom` on the map container (read by e2e: a zoom request made during a zoom animation is ignored by Leaflet). */
+function ZoomProbe() {
+  const map = useMap();
+  useEffect(() => {
+    const publish = () => map.getContainer().setAttribute("data-zoom", String(map.getZoom()));
+    publish();
+    map.on("zoomend", publish);
+    return () => {
+      map.off("zoomend", publish);
+    };
+  }, [map]);
+  return null;
+}
+
 export function BoardView({
   model,
   libraries,
@@ -800,6 +816,7 @@ export function BoardView({
           </div>
         )}
         <MapContainer center={[36.2, 127.9]} zoom={7} scrollWheelZoom preferCanvas>
+          <ZoomProbe />
           {!offline && (
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -1143,6 +1160,16 @@ export function BoardView({
                     label={change || changeDays || (quantity && (palettes?.quantities[quantity]?.stages || palettes?.quantities[quantity]?.codes)) ? c.label : `${c.label} ${palettes?.quantities[quantity ?? ""]?.units ?? ""}`}
                   />
                 ))}
+                {/* flood map: shown only while the view holds a class code the palette does not list */}
+                {isFloodmap && quantity && floodmapState?.kind === "ok" && floodmapState.summary.n_unknown_class > 0 && palettes?.quantities[quantity]?.unknown && (
+                  <div data-testid="legend-unknown-class">
+                    <LegendRow
+                      color={codeColor(palettes, quantity, "?")}
+                      opacity={codeOpacity(palettes, quantity, "?")}
+                      label={palettes.quantities[quantity].unknown!.label}
+                    />
+                  </div>
+                )}
               </div>
               {change && palettes && (
                 <div className="hint" data-testid="legend-basis" style={{ marginTop: 4, fontSize: 11 }}>
@@ -1383,10 +1410,10 @@ export function BoardView({
   );
 }
 
-function LegendRow({ color, label, outline }: { color: string; label: string; outline?: string }) {
+function LegendRow({ color, label, outline, opacity }: { color: string; label: string; outline?: string; opacity?: number }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
-      <span style={{ width: 18, height: 12, background: color, border: `1px solid ${outline ?? "var(--border)"}`, display: "inline-block" }} />
+      <span style={{ width: 18, height: 12, background: color, opacity, border: `1px solid ${outline ?? "var(--border)"}`, display: "inline-block" }} />
       {label}
     </div>
   );
