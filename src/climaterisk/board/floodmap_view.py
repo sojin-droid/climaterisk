@@ -308,9 +308,9 @@ def view_polygons(layer: str, rp: int, bbox: tuple[float, float, float, float]) 
 
     Rules: refuse a view wider than ``max_span_deg`` before reading anything; read only the
     zips whose indexed box meets the view; never draw another return period (a missing map is
-    listed in ``no_map``); an unreadable (``map_unreadable``), non-EPSG:5186 (``crs_unsupported``) or stale/unindexed
-    (``index_stale``) file is listed in ``unreadable`` and
-    nothing is drawn from it. Features are for **fill-only** display (clipped pieces may be
+    listed in ``no_map``); an unreadable (``map_unreadable``), non-EPSG:5186
+    (``crs_unsupported``) or stale/unindexed (``index_stale``) file is listed in ``unreadable``
+    and nothing is drawn from it. Features are for **fill-only** display (clipped pieces may be
     joined by zero-area edges along the view box).
 
     Args:
@@ -320,9 +320,10 @@ def view_polygons(layer: str, rp: int, bbox: tuple[float, float, float, float]) 
 
     Returns:
         FeatureCollection dict with ``layer, rp, files_read, basins_in_view, no_map,
-        unreadable, n_unknown_class, unknown_codes, notes``; one MultiPolygon feature (lon/lat, 6 decimals) per
-        ``(file, code)`` with properties ``code, band, family, basin, rp``; ``band`` is None (counted
-        in ``n_unknown_class``) for a class code the palette does not list.
+        unreadable, n_unknown_class, unknown_codes, notes``; one MultiPolygon feature
+        (lon/lat, 6 decimals) per ``(file, code)`` with properties ``code, band, family,
+        basin, rp``; ``band`` is None (counted in ``n_unknown_class``) for a class code the
+        palette does not list.
 
     Raises:
         ValueError: Unknown layer, or ``rp`` not kept by the layer.

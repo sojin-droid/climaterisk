@@ -319,7 +319,10 @@ def test_unknown_class_code_is_kept_with_null_band_and_counted(
     _zip(
         fv.RIVER_FOLDERS["local"][100],
         "RFM_SBSN_RGN_2018_100.zip",
-        [("N999", [sq(201000, 450500, 202000, 451500)]), ("N332", [sq(201000, 450500, 201500, 451000)])],
+        [
+            ("N999", [sq(201000, 450500, 202000, 451500)]),
+            ("N332", [sq(201000, 450500, 201500, 451000)]),
+        ],
     )
     maps.write_index()
     fc = get(client, "floodmap_river_kor", 100, VIEW).json()

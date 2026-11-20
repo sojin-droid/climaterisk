@@ -18,7 +18,6 @@ Algorithm:
 
 from __future__ import annotations
 
-import logging
 import struct
 import threading
 import zlib
@@ -29,8 +28,9 @@ from typing import Any
 import numpy as np
 
 from climaterisk.board import palette, store
+from climaterisk.logger import get_logger
 
-log = logging.getLogger(__name__)
+log = get_logger(__name__)
 
 SEA, LAND, NO_DATA = 0, 1, 2
 _STATE_NAMES = {SEA: "sea", LAND: "land", NO_DATA: "no_data"}
