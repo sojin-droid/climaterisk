@@ -59,6 +59,7 @@ _NOTE_BASINS = "유역 경계 자료가 없어, 지도 파일이 하나도 없�
 _NOTE_LOCAL = "지방하천 지도는 100년만 있어 이 빈도에서는 그리지 않습니다 (빌려 쓰지 않음)"
 _NOTE_FILL = "경계선 없이 채우기만 하세요: 잘린 조각이 상자 가장자리를 따라 이어질 수 있습니다"
 _NOTE_STALE = "색인과 일치하지 않는(바뀌었거나 색인에 없는) 지도 파일은 그리지 않고 여기에 적습니다"
+_NOTE_UNKNOWN = "등급 코드를 알 수 없는 조각은 '자료 없음'이 아니라 '등급 미상'으로 따로 칠합니다"
 
 
 class ViewRefused(Exception):
@@ -274,7 +275,7 @@ def _read_file(
         codes = fr.read_dbf_column(fr.read_member(zpath, ".dbf"), "SEG_CODE")
         if len(codes) != len(records):
             return {}, 0, "map_unreadable"
-    except (ValueError, KeyError, OSError, zipfile.BadZipFile, struct.error):
+    except (ValueError, KeyError, IndexError, OSError, zipfile.BadZipFile, struct.error):
         return {}, 0, "map_unreadable"
     by_code: dict[str, list[list[list[list[float]]]]] = {}
     vertices = 0
@@ -307,7 +308,8 @@ def view_polygons(layer: str, rp: int, bbox: tuple[float, float, float, float]) 
 
     Rules: refuse a view wider than ``max_span_deg`` before reading anything; read only the
     zips whose indexed box meets the view; never draw another return period (a missing map is
-    listed in ``no_map``); an unreadable or non-EPSG:5186 file is listed in ``unreadable`` and
+    listed in ``no_map``); an unreadable (``map_unreadable``), non-EPSG:5186 (``crs_unsupported``) or stale/unindexed
+    (``index_stale``) file is listed in ``unreadable`` and
     nothing is drawn from it. Features are for **fill-only** display (clipped pieces may be
     joined by zero-area edges along the view box).
 
@@ -318,8 +320,9 @@ def view_polygons(layer: str, rp: int, bbox: tuple[float, float, float, float]) 
 
     Returns:
         FeatureCollection dict with ``layer, rp, files_read, basins_in_view, no_map,
-        unreadable, notes``; one MultiPolygon feature (lon/lat, 6 decimals) per
-        ``(file, code)`` with properties ``code, band, family, basin, rp``.
+        unreadable, n_unknown_class, unknown_codes, notes``; one MultiPolygon feature (lon/lat, 6 decimals) per
+        ``(file, code)`` with properties ``code, band, family, basin, rp``; ``band`` is None (counted
+        in ``n_unknown_class``) for a class code the palette does not list.
 
     Raises:
         ValueError: Unknown layer, or ``rp`` not kept by the layer.
@@ -364,13 +367,13 @@ def view_polygons(layer: str, rp: int, bbox: tuple[float, float, float, float]) 
             if row is not None:
                 reason = "empty_file"
             elif (family, shown_rp, basin) in stale:
-                reason = "map_unreadable"
+                reason = "index_stale"  # in the folder but not (or no longer) in the index
             else:
                 reason = "no_file_for_rp"
             no_map.append({"basin": basin, "family": family, "rp": shown_rp, "reason": reason})
 
     unreadable: list[dict[str, str]] = [
-        {"file": name, "reason": "map_unreadable"}
+        {"file": name, "reason": "index_stale"}
         for family, p, name in unindexed
         if (family, p) in shown
     ]
@@ -385,17 +388,25 @@ def view_polygons(layer: str, rp: int, bbox: tuple[float, float, float, float]) 
         raise ViewRefused(413, _TOO_WIDE)
 
     features: list[dict[str, Any]] = []
+    unknown_codes: set[str] = set()
+    n_unknown_class = 0
     files_read: list[str] = []
     vertices = 0
     for row in to_read:
         by_code, used, error = _read_file(row, box, int(cfg["max_vertices"]) - vertices)
         if error is not None:
             unreadable.append({"file": row["name"], "reason": error})
+            no_map.append(
+                {"basin": row["basin"], "family": row["family"], "rp": row["rp"], "reason": error}
+            )
             continue
         vertices += used
         files_read.append(row["name"])
         for code in sorted(by_code):
             band = _band_label(code)
+            if band is None:
+                n_unknown_class += 1
+                unknown_codes.add(code)
             features.append(
                 {
                     "type": "Feature",
@@ -409,8 +420,14 @@ def view_polygons(layer: str, rp: int, bbox: tuple[float, float, float, float]) 
                     },
                 }
             )
+    if n_unknown_class:
+        notes.append(_NOTE_UNKNOWN)
     logger.debug(
-        "floodmap view: files=%d features=%d vertices=%d", len(files_read), len(features), vertices
+        "floodmap view: files=%d features=%d vertices=%d unknown_class=%d",
+        len(files_read),
+        len(features),
+        vertices,
+        n_unknown_class,
     )
     return {
         "type": "FeatureCollection",
@@ -421,6 +438,8 @@ def view_polygons(layer: str, rp: int, bbox: tuple[float, float, float, float]) 
         "basins_in_view": basins,
         "no_map": no_map,
         "unreadable": unreadable,
+        "n_unknown_class": n_unknown_class,
+        "unknown_codes": sorted(unknown_codes),
         "notes": notes,
     }
 

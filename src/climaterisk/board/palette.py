@@ -128,8 +128,10 @@ def code_color(quantity: str, code: str | None) -> str:
 
     Args:
         quantity: Key of ``quantities`` that has ``codes`` (code -> ramp ``step`` and label).
-        code: Class code such as ``"N332"``; None or a code the quantity does not list gives
-            the shared no-data colour.
+        code: Class code such as ``"N332"``. None gives the shared no-data colour. A code the
+            quantity does not list gives the quantity's ``unknown`` colour (a water-family step,
+            drawn with ``unknown.opacity``) when it defines one, else the no-data colour: an
+            unrecognised class is not "no data".
 
     Raises:
         KeyError: Unknown quantity.
@@ -138,6 +140,9 @@ def code_color(quantity: str, code: str | None) -> str:
     q = _quantity(spec, quantity)
     entry = (q.get("codes") or {}).get(code) if code is not None else None
     if entry is None:
+        unknown = q.get("unknown")
+        if code is not None and unknown is not None:
+            return str(_ramp(spec, q)[unknown["step"]])
         return str(spec["shared"]["null"]["color"])
     return str(_ramp(spec, q)[entry["step"]])
 

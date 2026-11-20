@@ -199,9 +199,28 @@ def test_vertex_budget_is_refused(
 def test_stale_index_row_is_unreadable_not_zero(maps: Maps, client: TestClient) -> None:
     os.utime(maps.ntn_1001, ns=(1, 1))  # stat no longer matches the row
     fc = get(client, "floodmap_river_kor", 100, VIEW).json()
-    assert {"file": "RFM_SBSN_NTN_1001_100.zip", "reason": "map_unreadable"} in fc["unreadable"]
+    assert {"file": "RFM_SBSN_NTN_1001_100.zip", "reason": "index_stale"} in fc["unreadable"]
+    assert not any(u["reason"] == "map_unreadable" for u in fc["unreadable"])
     assert "RFM_SBSN_NTN_1001_100.zip" not in fc["files_read"]
     assert {f["properties"]["family"] for f in fc["features"]} == {"local"}
+
+
+def test_stale_zip_of_a_basin_in_view_is_index_stale_in_no_map(
+    maps: Maps, client: TestClient
+) -> None:
+    # basin 2018 is in view through a fresh national map; its local map is stale
+    nat = _zip(
+        fv.RIVER_FOLDERS["national"][100],
+        "RFM_SBSN_NTN_2018_100.zip",
+        [("N330", [sq(201000, 450500, 202000, 451500)])],
+    )
+    rows = json.loads(maps.index.read_text(encoding="utf-8"))
+    rows.append(_row(nat, "national", 100, [201000, 450500, 202000, 451500]))
+    maps.index.write_text(json.dumps(rows), encoding="utf-8")
+    os.utime(maps.rgn_2018, ns=(1, 1))
+    fc = get(client, "floodmap_river_kor", 100, VIEW).json()
+    assert {"basin": "2018", "family": "local", "rp": 100, "reason": "index_stale"} in fc["no_map"]
+    assert not any(m["reason"] == "map_unreadable" for m in fc["no_map"])
 
 
 def test_older_row_format_is_accepted_as_last_known(maps: Maps) -> None:
@@ -245,6 +264,71 @@ def test_malformed_file_is_unreadable_others_still_returned(maps: Maps, client: 
     fc = get(client, "floodmap_river_kor", 100, VIEW).json()
     assert {"file": "RFM_SBSN_RGN_2018_100.zip", "reason": "map_unreadable"} in fc["unreadable"]
     assert {f["properties"]["family"] for f in fc["features"]} == {"national"}
+
+
+def test_unreadable_file_is_listed_in_no_map_as_map_unreadable(
+    maps: Maps, client: TestClient
+) -> None:
+    with zipfile.ZipFile(maps.rgn_2018, "w") as zf:
+        zf.writestr("RFM_SBSN_RGN_2018_100.shp", b"not a shapefile")
+        zf.writestr("RFM_SBSN_RGN_2018_100.dbf", b"")
+    maps.write_index()  # fresh row: the failure happens while reading, not at the index
+    fc = get(client, "floodmap_river_kor", 100, VIEW).json()
+    assert {"basin": "2018", "family": "local", "rp": 100, "reason": "map_unreadable"} in fc[
+        "no_map"
+    ]
+    assert not any(m["reason"] == "index_stale" for m in fc["no_map"])
+
+
+def test_truncated_dbf_field_descriptors_are_unreadable_not_a_crash(
+    maps: Maps, client: TestClient
+) -> None:
+    import struct
+
+    shp = ORIG(maps.rgn_2018, ".shp")
+    # header: 0 records, header length 70, record length 10; the 2nd field descriptor is cut off
+    dbf = struct.pack("<4xIHH20x", 0, 70, 10) + b"SEG_CODE\x00\x00\x00C" + b"\x00" * 28
+    assert len(dbf) == 72
+    with zipfile.ZipFile(maps.rgn_2018, "w") as zf:
+        zf.writestr("RFM_SBSN_RGN_2018_100.shp", shp)
+        zf.writestr("RFM_SBSN_RGN_2018_100.dbf", dbf)
+    maps.write_index()
+    r = get(client, "floodmap_river_kor", 100, VIEW)
+    assert r.status_code == 200
+    assert {"file": "RFM_SBSN_RGN_2018_100.zip", "reason": "map_unreadable"} in r.json()[
+        "unreadable"
+    ]
+
+
+def test_empty_file_is_listed_in_no_map(maps: Maps, client: TestClient) -> None:
+    rows = json.loads(maps.index.read_text(encoding="utf-8"))
+    for r in rows:
+        if r["path"].endswith("RFM_SBSN_NTN_1001_100.zip"):
+            r["empty"] = True
+    maps.index.write_text(json.dumps(rows), encoding="utf-8")
+    fc = get(client, "floodmap_river_kor", 100, VIEW).json()
+    assert {"basin": "1001", "family": "national", "rp": 100, "reason": "empty_file"} in fc[
+        "no_map"
+    ]
+    assert "RFM_SBSN_NTN_1001_100.zip" not in fc["files_read"]
+
+
+def test_unknown_class_code_is_kept_with_null_band_and_counted(
+    maps: Maps, client: TestClient
+) -> None:
+    _zip(
+        fv.RIVER_FOLDERS["local"][100],
+        "RFM_SBSN_RGN_2018_100.zip",
+        [("N999", [sq(201000, 450500, 202000, 451500)]), ("N332", [sq(201000, 450500, 201500, 451000)])],
+    )
+    maps.write_index()
+    fc = get(client, "floodmap_river_kor", 100, VIEW).json()
+    by_code = {f["properties"]["code"]: f["properties"]["band"] for f in fc["features"]}
+    assert by_code["N999"] is None and by_code["N332"] == "1.0 – 2.0 m"
+    assert fc["n_unknown_class"] == 1 and fc["unknown_codes"] == ["N999"]
+    assert any("등급 미상" in n for n in fc["notes"])
+    clean = get(client, "floodmap_urban_kor", 100, VIEW).json()
+    assert clean["n_unknown_class"] == 0 and clean["unknown_codes"] == []
 
 
 def test_record_count_mismatch_is_unreadable(
@@ -329,7 +413,10 @@ def test_virtual_layers_listed_only_with_map_folder(
 def test_code_colours() -> None:
     ramp = SPEC["families"]["water"]["ramp"]
     assert palette.code_color("floodmap_depth_class", "N332") == ramp[3]
-    assert palette.code_color("floodmap_depth_class", "N999") == SPEC["shared"]["null"]["color"]
+    unknown = SPEC["quantities"]["floodmap_depth_class"]["unknown"]
+    assert palette.code_color("floodmap_depth_class", "N999") == ramp[unknown["step"]]
+    assert palette.code_color("floodmap_depth_class", "N999") != SPEC["shared"]["null"]["color"]
+    assert 0 < unknown["opacity"] < SPEC["shared"]["fill_opacity"]
     assert palette.code_color("floodmap_depth_class", None) == SPEC["shared"]["null"]["color"]
     assert palette.classes("floodmap_depth_class")[0]["label"] == "0.5 m 미만"
     assert len(palette.classes("floodmap_depth_class")) == 5

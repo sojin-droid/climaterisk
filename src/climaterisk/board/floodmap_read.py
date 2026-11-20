@@ -147,6 +147,8 @@ def read_dbf_column(data: bytes, column: str, encoding: str = "cp949") -> list[s
         raise ValueError("dbf shorter than its header declares")
     pos = 32
     while pos < head_len and data[pos] != 0x0D:
+        if pos + 32 > len(data):
+            raise ValueError("dbf field descriptor is truncated")
         name = data[pos : pos + 11].split(b"\x00")[0].decode("ascii", "replace")
         length = data[pos + 16]
         if name == column:
