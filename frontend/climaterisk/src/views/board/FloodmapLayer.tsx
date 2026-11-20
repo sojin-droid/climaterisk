@@ -2,7 +2,8 @@
 // view. The server reads the map files in memory per request; here the latest view lives only in
 // React state: no localStorage / IndexedDB / service worker, no module-level cache. Features are
 // fill-only (weight 0): clipped rings may run along the view box and must not draw an edge.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import L from "leaflet";
 import { GeoJSON, useMap } from "react-leaflet";
 import {
   FloodmapRefusedError,
@@ -15,9 +16,20 @@ import {
 
 export type FloodmapState =
   | { kind: "zoom" }
-  | { kind: "ok"; view: FloodmapView }
+  | { kind: "loading" }
+  | { kind: "ok"; summary: FloodmapSummary }
   | { kind: "refused"; message: string }
   | { kind: "error"; message: string };
+
+/** What the side panel needs of a view: no geometry (the polygons stay inside the layer). */
+export type FloodmapSummary = Pick<FloodmapView, "files_read" | "no_map" | "unreadable" | "notes">;
+
+const summarise = (v: FloodmapView): FloodmapSummary => ({
+  files_read: v.files_read,
+  no_map: v.no_map,
+  unreadable: v.unreadable,
+  notes: v.notes,
+});
 
 const DEBOUNCE_MS = 300;
 
@@ -38,6 +50,8 @@ export function FloodmapLayer({
   const latestId = useRef(0);
   const onStateRef = useRef(onState);
   onStateRef.current = onState;
+  // SVG (not the map's canvas) so each polygon is an element with its own fill / stroke
+  const renderer = useMemo(() => L.svg(), []);
   const quantity = meta.quantity ?? "floodmap_depth_class";
   const minZoom = meta.min_zoom ?? 13;
 
@@ -65,6 +79,7 @@ export function FloodmapLayer({
         onStateRef.current({ kind: "zoom" });
         return;
       }
+      onStateRef.current({ kind: "loading" });
       timer = setTimeout(() => {
         const b = map.getBounds();
         const ctl = new AbortController();
@@ -73,7 +88,7 @@ export function FloodmapLayer({
           .then((view) => {
             if (id !== latestId.current) return;
             setDrawn({ id, view });
-            onStateRef.current({ kind: "ok", view });
+            onStateRef.current({ kind: "ok", summary: summarise(view) });
           })
           .catch((e: Error) => {
             if (id !== latestId.current || e.name === "AbortError") return;
@@ -107,6 +122,7 @@ export function FloodmapLayer({
         fillOpacity: palettes.shared.fill_opacity,
         weight: 0,
         stroke: false,
+        renderer,
       })) as never}
     />
   );
@@ -125,6 +141,7 @@ const reasonText = (r: string) => REASON_LABELS[r] ?? r;
 export function FloodmapPanel({ state, meta }: { state: FloodmapState | null; meta: BoardMeta }) {
   return (
     <div data-testid="floodmap-panel" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      {state?.kind === "loading" && <div className="hint" data-testid="floodmap-loading">불러오는 중…</div>}
       {(state === null || state.kind === "zoom") && (
         <div className="hint" data-testid="floodmap-zoom-note">
           도시 단위로 확대하면 홍수위험지도가 보입니다 (확대 {meta.min_zoom ?? 13} 이상)
@@ -136,26 +153,26 @@ export function FloodmapPanel({ state, meta }: { state: FloodmapState | null; me
       )}
       {state?.kind === "ok" && (
         <>
-          <div data-testid="floodmap-files">읽은 지도 파일 {state.view.files_read.length}개</div>
-          {state.view.no_map.length > 0 && (
+          <div data-testid="floodmap-files">읽은 지도 파일 {state.summary.files_read.length}개</div>
+          {state.summary.no_map.length > 0 && (
             <ul className="hint" data-testid="floodmap-no-map" style={{ margin: 0, paddingLeft: 18 }}>
-              {state.view.no_map.map((m) => (
+              {state.summary.no_map.map((m) => (
                 <li key={`${m.basin}|${m.family}|${m.rp}`}>
                   유역 {m.basin} · {FAMILY_LABELS[m.family] ?? m.family} {m.rp}년: {reasonText(m.reason)}
                 </li>
               ))}
             </ul>
           )}
-          {state.view.unreadable.length > 0 && (
+          {state.summary.unreadable.length > 0 && (
             <ul className="hint" data-testid="floodmap-unreadable" style={{ margin: 0, paddingLeft: 18 }}>
-              {state.view.unreadable.map((u) => (
+              {state.summary.unreadable.map((u) => (
                 <li key={u.file}>{u.file}: {reasonText(u.reason)}</li>
               ))}
             </ul>
           )}
-          {state.view.notes.length > 0 && (
+          {state.summary.notes.length > 0 && (
             <ul className="hint" data-testid="floodmap-notes" style={{ margin: 0, paddingLeft: 18 }}>
-              {state.view.notes.map((n) => <li key={n}>{n}</li>)}
+              {state.summary.notes.map((n) => <li key={n}>{n}</li>)}
             </ul>
           )}
         </>

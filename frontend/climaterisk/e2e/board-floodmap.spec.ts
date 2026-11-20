@@ -96,26 +96,40 @@ test("floodmap: zoom note, then polygons and no-map list at city zoom", async ({
   await expect(page.getByTestId("legend-order-note")).toContainText("등급 순서는 추정(공식 확인 전)");
   expect(new URL(requested.at(-1)!).searchParams.get("bbox")!.split(",")).toHaveLength(4);
 
+  // polygons are drawn (SVG), filled with the N334 class colour and without any stroke
+  const water: string[] = PALETTES.families.water.ramp;
+  const fill = water[PALETTES.quantities.floodmap_depth_class.codes.N334.step];
+  const polygon = page.locator(".leaflet-overlay-pane path").first();
+  await expect(polygon).toHaveCount(1);
+  await expect(polygon).toHaveAttribute("fill", fill);
+  await expect(polygon).toHaveAttribute("stroke", "none");
+  await expect(page.getByTestId("legend")).not.toContainText("자료 없음");
+
   await page.getByRole("button", { name: "200년" }).click();
   await expect.poll(() => requested.at(-1)).toContain("rp=200");
-  // fill-only polygons: no outline at all
-  await expect(page.locator("path.leaflet-interactive")).toHaveCount(0);
   expect(geojson).toEqual([]);
 });
 
 test("floodmap: stale response is dropped", async ({ page }) => {
-  await setup(page, async (r, n) => {
+  let releaseFirst: () => void = () => undefined;
+  const firstHeld = new Promise<void>((res) => (releaseFirst = res));
+  let firstSettled: () => void = () => undefined;
+  const firstDone = new Promise<void>((res) => (firstSettled = res));
+  const { requested } = await setup(page, async (r, n) => {
     if (n === 1) {
-      await new Promise((res) => setTimeout(res, 1500));
+      await firstHeld;
+      // the browser has aborted this request: fulfilling it may fail, which is fine
       await r.fulfill({ json: view(["a.zip"], "N334") }).catch(() => undefined);
+      firstSettled();
     } else {
       await r.fulfill({ json: view(["a.zip", "b.zip"], "N330") });
+      releaseFirst();
     }
   });
   await page.goto("/?view=board");
   await zoomIn(page, 6);
-  const map = page.locator(".leaflet-container");
-  const box = (await map.boundingBox())!;
+  await expect.poll(() => requested.length).toBe(1);
+  const box = (await page.locator(".leaflet-container").boundingBox())!;
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
   await page.mouse.move(cx, cy);
@@ -123,9 +137,10 @@ test("floodmap: stale response is dropped", async ({ page }) => {
   await page.mouse.move(cx + 60, cy + 40, { steps: 4 });
   await page.mouse.up();
   await expect(page.getByTestId("floodmap-panel")).toContainText("읽은 지도 파일 2개");
-  await page.waitForTimeout(2000);
+  await firstDone; // the older response has been delivered (or dropped) by now
   await expect(page.getByTestId("floodmap-panel")).toContainText("읽은 지도 파일 2개");
   await expect(page.getByTestId("floodmap-panel")).not.toContainText("읽은 지도 파일 1개");
+  expect(requested).toHaveLength(2);
 });
 
 test("floodmap: refused view shows the message", async ({ page }) => {

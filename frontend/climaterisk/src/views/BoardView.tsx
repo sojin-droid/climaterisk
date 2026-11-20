@@ -1097,7 +1097,8 @@ export function BoardView({
               <div className="legend" data-testid="legend" style={{ display: "flex", flexDirection: "column", gap: 3, marginTop: 6 }}>
                 {palettes && (
                   <>
-                    <LegendRow color={palettes.shared.null.color} label={palettes.shared.null.label} />
+                    {/* flood map: unpainted = no map, so no "자료 없음" swatch */}
+                    {!isFloodmap && <LegendRow color={palettes.shared.null.color} label={palettes.shared.null.label} />}
                     {/* zero swatch only where 0 means "none"; stage quantities show it as their own last class */}
                     {((quantity && palettes.quantities[quantity]?.zero_means_none) || change) && (
                       <LegendRow color={palettes.shared.zero.color} label={palettes.shared.zero.label} />
