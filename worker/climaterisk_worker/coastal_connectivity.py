@@ -167,6 +167,44 @@ def tidal_mask(z: np.ndarray, threshold: Any, sea: np.ndarray) -> np.ndarray:
     return np.asarray(np.isin(labels, sea_labels) & ~sea_all)
 
 
+def connected_depth(
+    z: np.ndarray, datum: np.ndarray | float, sea: np.ndarray, missing: np.ndarray
+) -> np.ndarray:
+    """Water depth of the connected bathtub on a grid; missing terrain is a wall, not sea.
+
+    Algorithm:
+        $$T = \\mathrm{tidal}(z', \\tau, S'),\\ z' = z \\text{ with } +\\infty \\text{ on } M,\\
+        S' = S \\setminus M$$
+        $$d = \\begin{cases}\\mathrm{NaN} & c \\in S \\cup M \\\\
+        \\max(\\tau - z, 0) & c \\in T \\\\ 0 & \\text{otherwise}\\end{cases}$$
+        ASCII: missing cells are walls (z=+inf, never sea); depth = datum - z on tidal
+        cells, 0 on other land, NaN on sea and missing.
+
+        where $z$ is ground elevation above MSL (m), $\\tau$ the datum (m; AHHW of the
+        nearest station plus the sea-level increment), $S$ the sea cells and $M$ the cells
+        of tiles that could not be read.
+
+    Args:
+        z: Elevation (m above MSL), NaN = no elevation.
+        datum: Scalar or per-cell datum (m).
+        sea: Boolean sea cells (may include missing cells; they are removed here).
+        missing: Boolean cells of unreadable tiles.
+
+    Returns:
+        float32 depth (m); NaN on sea and missing cells, 0 on land that is not flooded.
+    """
+    missing = np.asarray(missing, dtype=bool)
+    sea_in = np.asarray(sea, dtype=bool) & ~missing
+    # +inf never lies below a threshold and, not being NaN, is not read as sea by tidal_mask
+    wall = np.where(missing, np.float32(np.inf), z).astype(np.float32, copy=False)
+    tidal = tidal_mask(wall, datum, sea_in)
+    datum_a = np.broadcast_to(np.asarray(datum, dtype=np.float32), z.shape)
+    depth = np.zeros(z.shape, dtype=np.float32)
+    depth[tidal] = np.maximum(datum_a[tidal] - z[tidal], 0.0)
+    depth[sea_in | missing] = np.nan
+    return depth
+
+
 # --------------------------------------------------------------------------- #
 # Terrain mosaic (disk cache + GLO-30)                                          #
 # --------------------------------------------------------------------------- #
@@ -178,6 +216,8 @@ class Mosaic:
     north: float
     zmin: np.ndarray
     zmax: np.ndarray
+    #: True on cells of tiles that could not be read (``build_mosaic(missing_ok=True)``).
+    missing: np.ndarray | None = None
 
     @property
     def shape(self) -> tuple[int, int]:
@@ -252,22 +292,45 @@ def load_tile(la: int, lo: int, *, allow_download: bool) -> tuple[np.ndarray, np
     return zmin, zmax
 
 
-def build_mosaic(bbox: tuple[float, float, float, float], *, allow_download: bool) -> Mosaic:
-    """Block-min / block-max mosaic of the whole tiles covering ``(lon0, lat0, lon1, lat1)``."""
+def build_mosaic(
+    bbox: tuple[float, float, float, float], *, allow_download: bool, missing_ok: bool = False
+) -> Mosaic:
+    """Block-min / block-max mosaic of the whole tiles covering ``(lon0, lat0, lon1, lat1)``.
+
+    Args:
+        bbox: ``(lon0, lat0, lon1, lat1)`` in degrees.
+        allow_download: Allow a GLO-30 download for a tile that is not cached.
+        missing_ok: A tile that raises :class:`TerrainUnavailable` is left NaN, flagged in
+            ``Mosaic.missing`` and logged by name, instead of aborting the build.
+
+    Raises:
+        TerrainUnavailable: A tile is unavailable and ``missing_ok`` is False.
+    """
     minlon, minlat, maxlon, maxlat = bbox
     la0, la1 = math.floor(minlat), math.floor(maxlat)
     lo0, lo1 = math.floor(minlon), math.floor(maxlon)
     n = CELLS_PER_DEG
     zmin = np.full(((la1 - la0 + 1) * n, (lo1 - lo0 + 1) * n), np.nan, np.float32)
     zmax = zmin.copy()
+    missing = np.zeros(zmin.shape, dtype=bool) if missing_ok else None
+    lost: list[str] = []
     for la in range(la0, la1 + 1):
         for lo in range(lo0, lo1 + 1):
-            a, b = load_tile(la, lo, allow_download=allow_download)
             r0, c0 = (la1 - la) * n, (lo - lo0) * n
+            try:
+                a, b = load_tile(la, lo, allow_download=allow_download)
+            except TerrainUnavailable:
+                if missing is None:
+                    raise
+                missing[r0 : r0 + n, c0 : c0 + n] = True
+                lost.append(_tile_name(la, lo))
+                continue
             zmin[r0 : r0 + n, c0 : c0 + n] = a[:n, :n]
             zmax[r0 : r0 + n, c0 : c0 + n] = b[:n, :n]
+    if lost:
+        log.info("coastal mosaic: %d tile(s) unavailable: %s", len(lost), ", ".join(lost))
     log.debug("coastal mosaic shape=%s dtype=%s", zmin.shape, zmin.dtype)
-    return Mosaic(west=float(lo0), north=float(la1 + 1), zmin=zmin, zmax=zmax)
+    return Mosaic(west=float(lo0), north=float(la1 + 1), zmin=zmin, zmax=zmax, missing=missing)
 
 
 def land_mask(mosaic: Mosaic, shp: Path) -> np.ndarray:

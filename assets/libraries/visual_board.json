@@ -393,6 +393,11 @@
   "rank1": {
     "heat_utci": {
       "layer": "heat_utci_stations_kor"
+    },
+    "coastal": {
+      "layer": "coastal_khoa_kor",
+      "bbox": [124.0, 33.0, 131.9, 38.9],
+      "display_factor": 3
     }
   }
 }
