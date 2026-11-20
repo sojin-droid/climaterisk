@@ -202,7 +202,7 @@ function ResolutionLadder({
 }) {
   if (rungs.length === 0) return null;
   const extra = (id: LadderId): string => {
-    if (id === "national" && meta) return (meta.cell_km_ns !== null ? `현재 층 격자 약 ${meta.cell_km_ns.toFixed(1)}×${(meta.cell_km_ew ?? meta.cell_km_ns).toFixed(1)} km` : "현재 층은 관측소 지점(격자 없음)");
+    if (id === "national" && meta) return (meta.cell_km_ns !== null && meta.cell_km_ew !== null ? `현재 층 격자 약 ${meta.cell_km_ns.toFixed(1)}×${meta.cell_km_ew.toFixed(1)} km` : "격자 정보 없음");
     if (id === "case" && cases.length > 0) return cases.map((c) => `${c.name.split(" · ")[0]} ${c.cell_m} m`).join(" · ");
     return "";
   };
@@ -289,7 +289,7 @@ function CasePage({
         </span>
       </div>
       <div className="hint" data-testid="case-resolution">
-        {meta && meta.cell_km_ns !== null ? `전국 격자(${meta.label ?? meta.layer}) 약 ${meta.cell_km_ns.toFixed(1)}×${(meta.cell_km_ew ?? meta.cell_km_ns).toFixed(1)} km vs 사례 ${data.cell_m} m` : `사례 ${data.cell_m} m`} — 해상도와 방법이 달라 전국 결과와 합산·비교할 수 없습니다.
+        {meta && meta.cell_km_ns !== null && meta.cell_km_ew !== null ? `전국 격자(${meta.label ?? meta.layer}) 약 ${meta.cell_km_ns.toFixed(1)}×${meta.cell_km_ew.toFixed(1)} km vs 사례 ${data.cell_m} m` : `사례 ${data.cell_m} m`} — 해상도와 방법이 달라 전국 결과와 합산·비교할 수 없습니다.
       </div>
       <ResolutionLadder rungs={rungs} active="case" meta={meta} cases={cases} />
 
@@ -966,12 +966,12 @@ export function BoardView({
               <div className="hint" data-testid="badge-resolution">
                 {isPoints ? (
                   <strong>관측소 지점 (격자 없음) · {meta.n_stations ?? pointsFc?.features.length ?? 0}개 관측소</strong>
-                ) : meta.resolution_arcsec === null || meta.cell_km_ns === null ? (
+                ) : meta.resolution_arcsec === null || meta.cell_km_ns === null || meta.cell_km_ew === null ? (
                   <strong>격자 정보 없음</strong>
                 ) : metric ? (
-                  <strong>기상 격자 1/{Math.round(3600 / meta.resolution_arcsec)}° ≈ {meta.cell_km_ns.toFixed(1)}×{(meta.cell_km_ew ?? meta.cell_km_ns).toFixed(1)} km</strong>
+                  <strong>기상 격자 1/{Math.round(3600 / meta.resolution_arcsec)}° ≈ {meta.cell_km_ns.toFixed(1)}×{meta.cell_km_ew.toFixed(1)} km</strong>
                 ) : (
-                  <strong>재해 격자 {Math.round(meta.resolution_arcsec)}″ ≈ {meta.cell_km_ns.toFixed(1)}×{(meta.cell_km_ew ?? meta.cell_km_ns).toFixed(1)} km</strong>
+                  <strong>재해 격자 {Math.round(meta.resolution_arcsec)}″ ≈ {meta.cell_km_ns.toFixed(1)}×{meta.cell_km_ew.toFixed(1)} km</strong>
                 )}
               </div>
               <div className="hint" data-testid="badge-tier">
@@ -1074,6 +1074,11 @@ export function BoardView({
                   {palettes.change.basis}
                 </div>
               )}
+              {isPoints && meta.risk_caveat && (
+                <div className="hint" data-testid="legend-caveat" style={{ marginTop: 4 }}>
+                  {meta.risk_caveat}
+                </div>
+              )}
               {changeDays && palettes && (
                 <div className="hint" data-testid="legend-basis" style={{ marginTop: 4, fontSize: 11 }}>
                   {palettes.change_days.basis}
@@ -1106,7 +1111,8 @@ export function BoardView({
               </div>
             )}
 
-            <div data-testid="pick-panel" hidden={isPoints}>
+            {!isPoints && (
+            <div data-testid="pick-panel">
               <div className="section-title">지점 조회 · Lookup</div>
               {!picked && !outside && <div className="hint">지도를 클릭하세요. (Click the map.)</div>}
               {outside && <div className="hint">이 지점에는 재해 자료 조각이 없습니다.</div>}
@@ -1240,6 +1246,7 @@ export function BoardView({
                 </div>
               )}
             </div>
+            )}
 
           </>
         )}

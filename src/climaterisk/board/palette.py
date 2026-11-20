@@ -119,7 +119,8 @@ def color(quantity: str, value: float | None, family: str | None = None) -> str:
     """Hex colour of ``value`` for ``quantity`` by ``_meta.class_rule``.
 
     Args:
-        quantity: Key of ``quantities``, or ``"change"`` (``value`` is a ratio).
+        quantity: Key of ``quantities``, ``"change"`` (``value`` is a ratio) or ``"change_days"``
+            (``value`` is a difference in days).
         value: The value; None / NaN -> the shared no-data colour.
         family: Family override, only for ``loss_ratio`` (see ``classes``).
 

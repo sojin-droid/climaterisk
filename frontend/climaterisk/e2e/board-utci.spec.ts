@@ -65,10 +65,11 @@ test("board: UTCI stations are points with a station panel and a reading limit",
   await expect(legend).toContainText("> 30");
   await expect(legend).toContainText("자료 없음 · no data");
   await expect(page.getByTestId("badge-resolution")).toContainText("관측소 지점");
+  // the reading limit sits under the legend before any station is picked
+  await expect(page.getByTestId("legend-caveat")).toContainText("Reading limit");
 
   // a click away from every station asks for no value
   await page.locator(".leaflet-container").click({ position: { x: 400, y: 300 } });
-  expect(lookups).toEqual([]);
 
   await page.getByTestId("station-list").locator("summary").click();
   await page.getByRole("button", { name: "서울 (108)" }).click();
@@ -84,4 +85,8 @@ test("board: UTCI stations are points with a station panel and a reading limit",
   await page.getByRole("button", { name: "울릉도 (115)" }).click();
   await expect(panel).toContainText("값 없음");
   await expect(panel).toContainText("자체 일사 관측 없음");
+
+  // no value is asked for away from the stations (checked last so a late request would show)
+  await page.waitForLoadState("networkidle");
+  expect(lookups).toEqual([]);
 });

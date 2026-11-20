@@ -63,6 +63,10 @@ def layer_lookup(name: str, lon: float, lat: float) -> dict[str, Any]:
     """Value of the grid-cell piece containing the point (404 outside every piece)."""
     hit = store.lookup(_layer(name), lon, lat)
     if hit is None:
+        if store.layer_kind(_layer(name)) == "points":
+            raise HTTPException(
+                status_code=404, detail="no value away from stations (points layer)"
+            )
         raise HTTPException(status_code=404, detail="no hazard piece at this point")
     return hit
 

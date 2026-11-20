@@ -75,7 +75,8 @@ def test_points_geojson(board_dir: Path) -> None:
 
 def test_points_have_no_lookup_and_no_regions(board_dir: Path, client: TestClient) -> None:
     assert store.lookup(store.load_layer("utci_test"), 126.97, 37.57) is None
-    assert client.get("/api/board/layers/utci_test/lookup?lon=126.97&lat=37.57").status_code == 404
+    resp = client.get("/api/board/layers/utci_test/lookup?lon=126.97&lat=37.57")
+    assert resp.status_code == 404 and "no value away from stations" in resp.json()["detail"]
     assert client.get("/api/board/layers/utci_test/regions").json() == []
     assert client.get("/api/board/layers/utci_test/geojson?key=ssp245_change").status_code == 200
     assert client.get("/api/board/layers/utci_test/geojson?key=nope").status_code == 400
@@ -83,3 +84,9 @@ def test_points_have_no_lookup_and_no_regions(board_dir: Path, client: TestClien
 
 def test_pieces_layer_kind_defaults(board_dir: Path) -> None:
     assert store.layer_kind({"meta": {}}) == "pieces"
+
+
+def test_points_layer_does_not_break_region_endpoints(board_dir: Path, client: TestClient) -> None:
+    assert client.get("/api/board/layers/utci_test/regions/11110").status_code == 404
+    assert client.get("/api/board/regions").json() == []
+    assert client.get("/api/board/regions/11110").status_code == 404
