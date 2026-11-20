@@ -35,6 +35,8 @@ log = logging.getLogger(__name__)
 SEA, LAND, NO_DATA = 0, 1, 2
 _STATE_NAMES = {SEA: "sea", LAND: "land", NO_DATA: "no_data"}
 _DEPTH_QUANTITY = "water_depth_m"
+_ROW_EPS = 1e-3  # overlaps below 0.1 % of a source row are float noise, not coverage
+_DEPTH_MIN = 10.0**-4  # a flooded cell never rounds to 0 (= dry)
 _DEPTH_DECIMALS = 4  # float32 depth -> JSON: 0.8 stays 0.8, not 0.800000011920929
 
 _cache: dict[str, tuple[float, Grid]] = {}
@@ -137,7 +139,9 @@ def grid_lookup(layer: dict[str, Any], lon: float, lat: float) -> dict[str, Any]
             continue
         pos = int(np.searchsorted(grid.idx[i], flat))
         hit = pos < len(grid.idx[i]) and int(grid.idx[i][pos]) == flat
-        values[key] = round(float(grid.depth[i][pos]), _DEPTH_DECIMALS) if hit else 0.0
+        values[key] = (
+            max(round(float(grid.depth[i][pos]), _DEPTH_DECIMALS), _DEPTH_MIN) if hit else 0.0
+        )
     return {
         "lon": lon,
         "lat": lat,
@@ -172,6 +176,48 @@ def encode_png(rgba: np.ndarray) -> bytes:
     )
 
 
+def _mercator_y(lat_deg: np.ndarray | float) -> np.ndarray:
+    """Web Mercator ordinate (unit sphere) of a latitude in degrees."""
+    y: np.ndarray = np.arcsinh(np.tan(np.radians(lat_deg)))
+    return y
+
+
+def _to_mercator_rows(
+    depth: np.ndarray,
+    flooded: np.ndarray,
+    no_data: np.ndarray,
+    north: float,
+    south: float,
+    row_deg: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Resample block rows (equal in latitude) to rows equal in Web Mercator y.
+
+    Leaflet stretches an image linearly in EPSG:3857 y between its bounds, so the picture
+    must have equally spaced Mercator rows. Output row $k$ (of $H$ = input row count) covers
+    $y_k = y_N - k (y_N - y_S)/H$ to $y_{k+1}$; the edges are converted back with
+    $\\varphi = 2\\arctan(e^{y}) - \\pi/2$ and the output takes the maximum depth, and the
+    any-flag of flooded / no-data, of the input rows the latitude band overlaps. ASCII:
+    out[k] = max(in[j] for j overlapping the lat band of mercator row k).
+    """
+    n_rows = depth.shape[0]
+    y_n, y_s = float(_mercator_y(north)), float(_mercator_y(south))
+    edges = y_n - np.arange(n_rows + 1) * (y_n - y_s) / n_rows
+    lat_edges = np.degrees(2 * np.arctan(np.exp(edges)) - np.pi / 2)
+    top = np.floor((north - lat_edges[:-1]) / row_deg + _ROW_EPS).astype(int)
+    bot = np.ceil((north - lat_edges[1:]) / row_deg - _ROW_EPS).astype(int) - 1
+    lo = np.clip(top, 0, n_rows - 1)
+    hi = np.clip(np.maximum(bot, top), 0, n_rows - 1)
+    out_d = np.zeros_like(depth)
+    out_f = np.zeros_like(flooded)
+    out_n = np.zeros_like(no_data)
+    for k in range(n_rows):
+        sl = slice(lo[k], hi[k] + 1)
+        out_d[k] = depth[sl].max(axis=0)
+        out_f[k] = flooded[sl].any(axis=0)
+        out_n[k] = no_data[sl].any(axis=0)
+    return out_d, out_f, out_n
+
+
 def grid_png(layer: dict[str, Any], key: str) -> bytes:
     """RGBA overlay of one key: ``ceil(H/f) x ceil(W/f)`` pixels, ``f = meta.display_factor``.
 
@@ -196,23 +242,31 @@ def grid_png(layer: dict[str, Any], key: str) -> bytes:
     rows, cols = grid.state.shape
     hb, wb = -(-rows // f), -(-cols // f)
 
-    def block_of(flat: np.ndarray) -> np.ndarray:
-        blocks: np.ndarray = (flat // cols // f) * wb + (flat % cols) // f
-        return blocks
-
+    flat_flooded = grid.idx[pos]
+    blocks = (flat_flooded // cols // f) * wb + (flat_flooded % cols) // f
     depth = np.zeros(hb * wb, np.float32)
     flooded = np.zeros(hb * wb, bool)
-    np.maximum.at(depth, block_of(grid.idx[pos]), grid.depth[pos])
-    flooded[block_of(grid.idx[pos])] = True
+    np.maximum.at(depth, blocks, grid.depth[pos])
+    flooded[blocks] = True
     no_data = np.zeros(hb * wb, bool)
-    no_data[block_of(np.flatnonzero(grid.state == NO_DATA))] = True
+    nd_flat = np.flatnonzero(grid.state == NO_DATA)
+    no_data[(nd_flat // cols // f) * wb + (nd_flat % cols) // f] = True
+    depth, flooded, no_data = _to_mercator_rows(
+        depth.reshape(hb, wb),
+        flooded.reshape(hb, wb),
+        no_data.reshape(hb, wb),
+        grid.north,
+        grid.north - rows * grid.res_deg,
+        f * grid.res_deg,
+    )
+    depth, flooded, no_data = depth.ravel(), flooded.ravel(), no_data.ravel()
 
     spec = palette.load_palettes()
     alpha = round(255 * float(spec["shared"]["fill_opacity"]))
     classes = palette.classes(_DEPTH_QUANTITY)
     breaks = np.array([c["up_to"] for c in classes[:-1]], np.float64)
     ramp = np.array([_hex_rgb(c["color"]) for c in classes], np.uint8)
-    out = np.zeros((hb * wb, 4), np.uint8)
+    out = np.zeros((depth.size, 4), np.uint8)
     grey = np.array([*_hex_rgb(spec["shared"]["null"]["color"]), alpha], np.uint8)
     out[no_data] = grey
     cls = np.searchsorted(breaks, depth[flooded], side="left")  # = number of breaks below

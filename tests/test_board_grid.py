@@ -186,3 +186,50 @@ def test_state_constants_match_build_script() -> None:
     import coastal_khoa_board as ckb
 
     assert (ckb.STATE_SEA, ckb.STATE_LAND, ckb.STATE_NO_DATA) == (grid.SEA, grid.LAND, grid.NO_DATA)
+
+
+def test_png_rows_follow_web_mercator(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leaflet stretches the image in Mercator y: a cell at 36 N must land on that pixel row."""
+    north, south, res = 39.0, 33.0, 0.05
+    rows = round((north - south) / res)
+    state = np.ones((rows, 4), np.uint8)
+    r = 59  # centre lat 39 - 59.5 * 0.05 = 36.025
+    lat = north - (r + 0.5) * res
+    np.savez(
+        tmp_path / "m.grid.npz",
+        west=np.float64(127.0),
+        north=np.float64(north),
+        res_deg=np.float64(res),
+        state=state,
+        idx_0=np.array([r * 4 + 1], np.int64),
+        depth_0=np.array([2.0], np.float32),
+    )
+    meta = _meta(
+        "m",
+        layer_kind="grid",
+        key_kind="metric",
+        keys=KEYS[:1],
+        grid_file="m.grid.npz",
+        display_factor=1,
+    )
+    (tmp_path / "m.board.json").write_text(json.dumps({"meta": meta, "pieces": []}))
+    monkeypatch.setattr(store, "board_dir", lambda: tmp_path)
+    grid._cache.clear()
+    grid._png_cache.clear()
+    rgba = decode(grid.grid_png(store.load_layer("m"), "slr0"))
+    painted = np.flatnonzero(rgba[:, 1, 3] > 0)
+    assert rgba.shape[0] == rows and painted.size >= 1
+    y = grid._mercator_y
+    expected = (y(north) - y(lat)) / (y(north) - y(south)) * rows
+    assert min(abs(painted - expected)) <= 1
+    plate_carree_row = (north - lat) / (north - south) * rows
+    assert abs(plate_carree_row - expected) > 1  # the old placement would be off
+    assert painted.size <= 2  # not smeared
+    assert rgba[:, 0, 3].sum() == 0  # no other column painted
+
+
+def test_flooded_cell_never_looks_up_as_zero(board_dir: Path) -> None:
+    lay = store.load_layer("cf_test")
+    grid.load_grid(lay).depth[0][0] = np.float32(0.00001)
+    hit = grid.grid_lookup(lay, *LAND_FLOODED)
+    assert hit is not None and hit["values"]["slr0"] == 0.0001

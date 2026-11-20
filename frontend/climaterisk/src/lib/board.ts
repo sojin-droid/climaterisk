@@ -169,8 +169,29 @@ export interface GridLookup {
   res_deg: number;
 }
 
-export const getGridLookup = (layer: string, lon: number, lat: number) =>
-  getJson<GridLookup>(`/api/board/layers/${encodeURIComponent(layer)}/lookup?lon=${lon}&lat=${lat}`);
+/** Error of a grid lookup: `status` 404 = outside the grid, anything else carries the server's `detail`. */
+export class GridLookupError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function getGridLookup(layer: string, lon: number, lat: number): Promise<GridLookup> {
+  const resp = await fetch(`/api/board/layers/${encodeURIComponent(layer)}/lookup?lon=${lon}&lat=${lat}`);
+  if (!resp.ok) {
+    let detail = `GET lookup → ${resp.status}`;
+    try {
+      const body = (await resp.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      // keep the status text
+    }
+    throw new GridLookupError(resp.status, detail);
+  }
+  return (await resp.json()) as GridLookup;
+}
 
 /** PNG overlay of one key of a grid layer (alpha is in the picture). */
 export const gridImageUrl = (layer: string, key: string) =>

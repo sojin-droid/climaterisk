@@ -10,6 +10,7 @@ import {
   getBoardLayers,
   getBoardLookup,
   getGridLookup,
+  GridLookupError,
   getBoardPalettes,
   getBoardRegion,
   getBoardCase,
@@ -507,6 +508,8 @@ export function BoardView({
   const [station, setStation] = useState<Station | null>(null);
   // grid layers: the answer of the clicked native cell
   const [gridHit, setGridHit] = useState<GridLookup | null>(null);
+  // grid lookup failure text: "outside the grid" (404) or the server's reason (e.g. grid file missing)
+  const [gridError, setGridError] = useState<string | null>(null);
   // the clicked coordinate (what the lookup was asked for) and the add-as-asset form state
   const [pickedAt, setPickedAt] = useState<{ lon: number; lat: number } | null>(null);
   const [assetName, setAssetName] = useState("");
@@ -585,6 +588,7 @@ export function BoardView({
     setPicked(null);
     setStation(null);
     setGridHit(null);
+    setGridError(null);
     setRegion(null);
     setOutside(false);
     setLitpopOn(false);
@@ -632,9 +636,13 @@ export function BoardView({
     if (meta.layer_kind === "grid") {
       setPicked(null);
       getGridLookup(meta.layer, lon, lat)
-        .then((h) => setGridHit(h))
-        .catch(() => {
+        .then((h) => {
+          setGridHit(h);
+          setGridError(null);
+        })
+        .catch((e: Error) => {
           setGridHit(null);
+          setGridError(e instanceof GridLookupError && e.status === 404 ? null : e.message);
           setOutside(true);
         });
       return;
@@ -1154,7 +1162,7 @@ export function BoardView({
                 {gridHit ? (
                   <GridPanel hit={gridHit} meta={meta} />
                 ) : outside ? (
-                  <div className="hint">이 지점은 격자 밖입니다.</div>
+                  <div className="hint" role={gridError ? "alert" : undefined} data-testid="grid-outside">{gridError ?? "이 지점은 격자 밖입니다."}</div>
                 ) : (
                   <div className="hint">지도를 클릭하세요. (Click the map.)</div>
                 )}

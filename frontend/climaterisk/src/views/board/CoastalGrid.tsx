@@ -20,7 +20,8 @@ export function CoastalGridOverlay({ meta, keyName }: { meta: BoardMeta; keyName
 
 const fmtDepth = (v: number | null | undefined): string => {
   if (v === null || v === undefined || Number.isNaN(v)) return "값 없음";
-  return v === 0 ? "0 m (침수 없음)" : `${v.toFixed(2)} m`;
+  if (v === 0) return "0 m (침수 없음)";
+  return v < 0.01 ? "< 0.01 m" : `${v.toFixed(2)} m`;
 };
 
 /** Answer of the clicked cell: all keys when land, one state line when sea or no data. */

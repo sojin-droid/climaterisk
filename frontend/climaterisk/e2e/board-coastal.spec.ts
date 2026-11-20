@@ -51,6 +51,7 @@ test("board: coastal grid is a PNG overlay with a state-aware click answer", asy
   const imageKeys: string[] = [];
   const geojson: string[] = [];
   let answer: unknown = land;
+  let status = 200;
   await page.route("**/api/board/palettes", (r) => r.fulfill({ json: PALETTES }));
   await page.route(/tile\.openstreetmap\.org/, (r) => r.abort());
   await page.route("**/api/board/layers", (r) => r.fulfill({ json: [META] }));
@@ -62,7 +63,7 @@ test("board: coastal grid is a PNG overlay with a state-aware click answer", asy
     imageKeys.push(new URL(r.request().url()).searchParams.get("key") ?? "");
     return r.fulfill({ body: PNG_1X1, contentType: "image/png" });
   });
-  await page.route("**/lookup*", (r) => r.fulfill({ json: answer }));
+  await page.route("**/lookup*", (r) => r.fulfill({ status, json: answer }));
 
   await page.goto("/?view=board");
   const img = page.locator("img.board-grid-image");
@@ -92,6 +93,11 @@ test("board: coastal grid is a PNG overlay with a state-aware click answer", asy
   answer = noData;
   await page.locator(".leaflet-container").click({ position: { x: 460, y: 360 } });
   await expect(panel).toContainText("값 없음");
+
+  status = 503;
+  answer = { detail: "grid file missing: rebuild with scripts/coastal_khoa_board.py" };
+  await page.locator(".leaflet-container").click({ position: { x: 480, y: 380 } });
+  await expect(page.getByTestId("grid-outside")).toContainText("grid file missing");
 
   expect(imageKeys).toContain("slr0");
   expect(imageKeys).toContain("slr0.5");
