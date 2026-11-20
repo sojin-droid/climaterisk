@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "purpose": "Visual board national layers (docs/VISUAL_BOARD_KO.md): which hazard layer to build and which return periods to colour. Periods beyond half the event record are dropped at build time, not substituted. change_layers: ratio of two built layers (like-for-like). rp_check: sub-check tolerance. litpop: option C exposure weighting (default off), layers it applies to, sub-check tolerances.",
+    "purpose": "Visual board national layers (docs/VISUAL_BOARD_KO.md): which hazard layer to build and which return periods to colour. Periods beyond half the event record are dropped at build time, not substituted. change_layers: ratio of two built layers (like-for-like). rp_check: sub-check tolerance. rank1: 1순위 층 설정 (heat_utci 관측소 지점, coastal KHOA 격자, floodmap_view 홍수위험지도 보기 한계, layer_methods 층-방법 연결). litpop: option C exposure weighting (default off), layers it applies to, sub-check tolerances.",
     "version": "1.4.0",
     "updated": "2026-11-20"
   },
