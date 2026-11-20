@@ -163,6 +163,8 @@ def geojson(layer: dict[str, Any], key: float | str) -> dict[str, Any]:
         ValueError: Unknown key (see ``_resolve_key``).
     """
     vkey = _resolve_key(layer, key)
+    if layer_kind(layer) == "grid":
+        raise ValueError("grid layer: use /image")
     if layer_kind(layer) == "points":
         return _points_geojson(layer, vkey)
     features = []
@@ -232,9 +234,14 @@ def _in_polygon(x: float, y: float, rings: list[_Ring]) -> bool:
 def lookup(layer: dict[str, Any], lon: float, lat: float) -> dict[str, Any] | None:
     """The piece containing ``(lon, lat)`` (even-odd, holes excluded) or ``None``.
 
-    A points layer has no value between stations: always ``None``.
+    A points layer has no value between stations: always ``None``. A grid layer answers from
+    its grid (``grid.grid_lookup``: sea / land with depths / no data, ``None`` outside).
     """
     meta = layer["meta"]
+    if layer_kind(layer) == "grid":
+        from climaterisk.board import grid  # local: grid imports this module
+
+        return grid.grid_lookup(layer, lon, lat)
     if layer_kind(layer) == "points":
         return None
     for piece in layer["pieces"]:

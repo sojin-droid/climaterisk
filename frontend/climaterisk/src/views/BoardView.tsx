@@ -9,6 +9,7 @@ import {
   getBoardGeojson,
   getBoardLayers,
   getBoardLookup,
+  getGridLookup,
   getBoardPalettes,
   getBoardRegion,
   getBoardCase,
@@ -49,9 +50,11 @@ import {
   type BoardCaseSummary,
   type BoardStatus,
   type BoardStationCollection,
+  type GridLookup,
   type LadderId,
   type LadderRung,
 } from "../lib/board";
+import { CoastalGridOverlay, GridPanel } from "./board/CoastalGrid";
 import { StationList, StationPanel, UtciStationLayer, type Station } from "./board/UtciStations";
 import { OFFLINE_MAP_NOTE, useOffline } from "../lib/offline";
 
@@ -502,6 +505,8 @@ export function BoardView({
   const [picked, setPicked] = useState<BoardLookup | null>(null);
   // points layers: the station picked from the map or the list
   const [station, setStation] = useState<Station | null>(null);
+  // grid layers: the answer of the clicked native cell
+  const [gridHit, setGridHit] = useState<GridLookup | null>(null);
   // the clicked coordinate (what the lookup was asked for) and the add-as-asset form state
   const [pickedAt, setPickedAt] = useState<{ lon: number; lat: number } | null>(null);
   const [assetName, setAssetName] = useState("");
@@ -579,6 +584,7 @@ export function BoardView({
     }
     setPicked(null);
     setStation(null);
+    setGridHit(null);
     setRegion(null);
     setOutside(false);
     setLitpopOn(false);
@@ -586,6 +592,14 @@ export function BoardView({
 
   useEffect(() => {
     if (!meta || key === null) return;
+    if (meta.layer_kind === "grid") {
+      // a grid layer is a PNG overlay (/image): there is no GeoJSON to fetch
+      setFc(null);
+      setFcFor("");
+      setLoading(false);
+      setError(null);
+      return;
+    }
     let live = true;
     setLoading(true);
     setError(null);
@@ -615,6 +629,16 @@ export function BoardView({
     // one focus at a time on the ladder: a clicked point closes the 시군구 panel
     setSigungu(null);
     setSearchText("");
+    if (meta.layer_kind === "grid") {
+      setPicked(null);
+      getGridLookup(meta.layer, lon, lat)
+        .then((h) => setGridHit(h))
+        .catch(() => {
+          setGridHit(null);
+          setOutside(true);
+        });
+      return;
+    }
     getBoardLookup(meta.layer, lon, lat)
       .then((p) => {
         setPicked(p);
@@ -701,6 +725,7 @@ export function BoardView({
   // difference-in-days palette (UTCI change): same rule as `change`, none of its ratio statuses
   const changeDays = quantity === "change_days";
   const isPoints = meta?.layer_kind === "points";
+  const isGrid = meta?.layer_kind === "grid";
   const pointsFc = isPoints && fc && meta && fcFor === `${meta.layer}|${key}` ? (fc as unknown as BoardStationCollection) : null;
 
   const style = (f?: { properties?: { value?: number | null; status?: BoardStatus | null } }): PolylineOptions => {
@@ -758,7 +783,10 @@ export function BoardView({
           {isPoints && pointsFc && palettes && quantity && (
             <UtciStationLayer key={`pt-${fcFor}|${quantity}`} fc={pointsFc} palettes={palettes} quantity={quantity} onPick={setStation} />
           )}
-          {!isPoints && fc && meta && palettes && quantity && key !== null && fcFor === `${meta.layer}|${key}` && (
+          {isGrid && meta && key !== null && meta.keys?.some((k) => k.key === key) && (
+            <CoastalGridOverlay meta={meta} keyName={key} />
+          )}
+          {!isPoints && !isGrid && fc && meta && palettes && quantity && key !== null && fcFor === `${meta.layer}|${key}` && (
             <GeoJSON key={`${fcFor}|${quantity}`} data={fc as never} style={style as never} />
           )}
           {litpopOn && meta?.litpop && fc && palettes && fcFor === `${meta.layer}|${key}` && (
@@ -966,6 +994,10 @@ export function BoardView({
               <div className="hint" data-testid="badge-resolution">
                 {isPoints ? (
                   <strong>관측소 지점 (격자 없음) · {meta.n_stations ?? pointsFc?.features.length ?? 0}개 관측소</strong>
+                ) : isGrid && meta.resolution_arcsec !== null && meta.cell_km_ns !== null && meta.display_factor ? (
+                  <strong>
+                    지형 격자 {Math.round(meta.resolution_arcsec)}″ ≈ {Math.round(meta.cell_km_ns * 100) * 10} m (표시 그림 약 {Math.round(meta.cell_km_ns * 100) * 10 * meta.display_factor} m, 클릭 값은 {Math.round(meta.cell_km_ns * 100) * 10} m 칸)
+                  </strong>
                 ) : meta.resolution_arcsec === null || meta.cell_km_ns === null || meta.cell_km_ew === null ? (
                   <strong>격자 정보 없음</strong>
                 ) : metric ? (
@@ -1074,6 +1106,11 @@ export function BoardView({
                   {palettes.change.basis}
                 </div>
               )}
+              {isGrid && (
+                <div className="hint" data-testid="legend-grid-note" style={{ marginTop: 4 }}>
+                  0 m 땅은 칠하지 않음
+                </div>
+              )}
               {isPoints && meta.risk_caveat && (
                 <div className="hint" data-testid="legend-caveat" style={{ marginTop: 4 }}>
                   {meta.risk_caveat}
@@ -1111,7 +1148,20 @@ export function BoardView({
               </div>
             )}
 
-            {!isPoints && (
+            {isGrid && (
+              <div data-testid="grid-section" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div className="section-title">지점 조회 · Lookup</div>
+                {gridHit ? (
+                  <GridPanel hit={gridHit} meta={meta} />
+                ) : outside ? (
+                  <div className="hint">이 지점은 격자 밖입니다.</div>
+                ) : (
+                  <div className="hint">지도를 클릭하세요. (Click the map.)</div>
+                )}
+              </div>
+            )}
+
+            {!isPoints && !isGrid && (
             <div data-testid="pick-panel">
               <div className="section-title">지점 조회 · Lookup</div>
               {!picked && !outside && <div className="hint">지도를 클릭하세요. (Click the map.)</div>}

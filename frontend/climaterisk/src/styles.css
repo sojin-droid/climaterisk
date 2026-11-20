@@ -228,3 +228,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: 
   .sidepanel { width: 100%; border-left: none; border-top: 1px solid var(--border); max-height: 46vh; }
   .panelview { padding: 16px; }
 }
+
+/* coastal grid overlay: keep the 90 m cells crisp when the browser enlarges the small PNG */
+.board-grid-image {
+  image-rendering: pixelated;
+}

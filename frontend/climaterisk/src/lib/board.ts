@@ -47,6 +47,12 @@ export interface BoardMeta {
   /** Points layers: stations drawn / stations with a value. */
   n_stations?: number;
   n_with_value?: number;
+  /** Grid layers: `[[south, west], [north, east]]` of the PNG overlay. */
+  bounds?: [[number, number], [number, number]];
+  /** Grid layers: native cell size (degrees) and the display reduction (cells per PNG pixel side). */
+  res_deg?: number;
+  display_factor?: number;
+  missing_tiles?: unknown[];
   hazard_source: string;
   boundary_source: string;
   use_tier: string;
@@ -153,6 +159,22 @@ export const getBoardLayers = () => getJson<BoardMeta[]>("/api/board/layers");
 
 export const getBoardLookup = (layer: string, lon: number, lat: number) =>
   getJson<BoardLookup>(`/api/board/layers/${encodeURIComponent(layer)}/lookup?lon=${lon}&lat=${lat}`);
+
+/** Click answer of a grid layer: sea / land (depth per key, 0 = dry) / no data (every value null). */
+export interface GridLookup {
+  lon: number;
+  lat: number;
+  state: "sea" | "land" | "no_data";
+  values: Record<string, number | null>;
+  res_deg: number;
+}
+
+export const getGridLookup = (layer: string, lon: number, lat: number) =>
+  getJson<GridLookup>(`/api/board/layers/${encodeURIComponent(layer)}/lookup?lon=${lon}&lat=${lat}`);
+
+/** PNG overlay of one key of a grid layer (alpha is in the picture). */
+export const gridImageUrl = (layer: string, key: string) =>
+  `/api/board/layers/${encodeURIComponent(layer)}/image?key=${encodeURIComponent(key)}`;
 
 export const getBoardRegion = (layer: string, code: string) =>
   getJson<BoardRegion>(

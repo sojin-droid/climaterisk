@@ -6,14 +6,15 @@ import json
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
-from climaterisk.board import cases, palette, store
+from climaterisk.board import cases, grid, palette, store
 from climaterisk.config import get_settings
 
 router = APIRouter(prefix="/board", tags=["board"])
 
 _VISUAL_BOARD_FILE = "visual_board.json"
+_GRID_MISSING = "grid file missing: rebuild with scripts/coastal_khoa_board.py"
 
 
 def _layer(name: str) -> dict[str, Any]:
@@ -58,12 +59,33 @@ def layer_geojson(name: str, rp: float | None = None, key: str | None = None) ->
         raise HTTPException(status_code=400, detail=str(exc)) from None
 
 
+@router.get("/layers/{name}/image")
+def layer_image(name: str, key: str | None = None) -> Response:
+    """PNG overlay of a grid layer for ``key`` (400 non-grid layer / unknown key, 503 no file)."""
+    layer = _layer(name)
+    if store.layer_kind(layer) != "grid":
+        raise HTTPException(status_code=400, detail="not a grid layer: use /geojson")
+    try:
+        png = grid.grid_png(layer, key if key is not None else "")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail=_GRID_MISSING) from None
+    return Response(content=png, media_type="image/png")
+
+
 @router.get("/layers/{name}/lookup")
 def layer_lookup(name: str, lon: float, lat: float) -> dict[str, Any]:
     """Value of the grid-cell piece containing the point (404 outside every piece)."""
-    hit = store.lookup(_layer(name), lon, lat)
+    layer = _layer(name)
+    try:
+        hit = store.lookup(layer, lon, lat)
+    except FileNotFoundError:
+        raise HTTPException(status_code=503, detail=_GRID_MISSING) from None
     if hit is None:
-        if store.layer_kind(_layer(name)) == "points":
+        if store.layer_kind(layer) == "grid":
+            raise HTTPException(status_code=404, detail="outside the grid")
+        if store.layer_kind(layer) == "points":
             raise HTTPException(
                 status_code=404, detail="no value away from stations (points layer)"
             )
