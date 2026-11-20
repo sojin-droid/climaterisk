@@ -136,6 +136,39 @@ def _num(x: Any) -> float | None:
     return None if math.isnan(v) else v
 
 
+def _key_reasons(
+    values: dict[str, float | None],
+    obs_key: str,
+    fut_keys: dict[str, str],
+    rows: dict[str, dict[str, Any]],
+) -> dict[str, str]:
+    """Why a key of an otherwise valid station is null, so the panel never shows a bare 값 없음.
+
+    Args:
+        values: Station values by key (observed, one future and one change key per SSP).
+        obs_key: Key of the observed value.
+        fut_keys: ``{ssp: future key}``; the change key of an SSP is ``<ssp>_change``.
+        rows: ``open_field_utci`` row per SSP (``future_reason`` is used when it carries one).
+
+    Returns:
+        ``{key: reason text}`` for every null key; empty when all keys have a value.
+    """
+    out: dict[str, str] = {}
+    if values[obs_key] is None:
+        out[obs_key] = "현재 값 없음"
+    for ssp, fkey in fut_keys.items():
+        if values[fkey] is None:
+            why = rows[ssp].get("future_reason") or "미래 격자 변화량 없음"
+            out[fkey] = f"미래 값 없음: {why}"
+        if values[f"{ssp}_change"] is None:
+            out[f"{ssp}_change"] = (
+                "변화량 없음: 현재 값 없음"
+                if values[obs_key] is None
+                else "변화량 없음: 미래 값 없음"
+            )
+    return out
+
+
 def assemble_points(
     stations: pd.DataFrame,
     rows_by_ssp: dict[str, list[dict[str, Any]]],
@@ -189,12 +222,14 @@ def assemble_points(
         elif n_years is None or int(n_years) < min_years:
             reason = f"fewer than {min_years} valid years ({n_years})"
         values: dict[str, float | None] = dict.fromkeys(k["key"] for k in keys)
+        key_reasons: dict[str, str] = {}
         if reason is None:
             values[obs_key] = present
             for s in ssps:
                 fut = _num(rows[s].get("utci_days_ge38_future"))
                 values[fut_keys[s]] = fut
                 values[f"{s}_change"] = None if fut is None or present is None else fut - present
+            key_reasons = _key_reasons(values, obs_key, fut_keys, rows)
         foreign = first.get("station_id") != stn
         if foreign:  # neighbour's row: carry nothing from it
             n_years = None
@@ -209,6 +244,7 @@ def assemble_points(
                 "n_valid_years": None if n_years is None else int(n_years),
                 "radiation_station_id": None if rad is None else int(rad),
                 "reason": reason,
+                "key_reasons": key_reasons,
             }
         )
     return points

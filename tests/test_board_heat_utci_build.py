@@ -90,6 +90,27 @@ def test_values_and_change() -> None:
     assert pts[0]["id"] == 108 and pts[0]["n_valid_years"] == 20
 
 
+def test_missing_future_gets_a_key_level_reason() -> None:
+    pts = hub.assemble_points(
+        STATIONS,
+        {"ssp245": [row(108, 12.0, fut=None)], "ssp585": [row(108, 12.0, fut=31.0)]},
+        CFG,
+    )
+    p = pts[0]
+    assert p["reason"] is None and p["values"]["obs_2000_2019"] == 12.0
+    assert p["values"]["ssp245_2051_2060"] is None and p["values"]["ssp245_change"] is None
+    assert p["key_reasons"] == {
+        "ssp245_2051_2060": "미래 값 없음: 미래 격자 변화량 없음",
+        "ssp245_change": "변화량 없음: 미래 값 없음",
+    }
+    # every null key of a valid station has a reason; a fully valued station has none
+    assert {k for k, v in p["values"].items() if v is None} == set(p["key_reasons"])
+    ok = hub.assemble_points(
+        STATIONS, {"ssp245": [row(108, 12.0, fut=20.5)], "ssp585": [row(108, 12.0, fut=31.0)]}, CFG
+    )[0]
+    assert ok["key_reasons"] == {}
+
+
 def test_station_with_foreign_row_is_null() -> None:
     p = hub.assemble_points(
         STATIONS,

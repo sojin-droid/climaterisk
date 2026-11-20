@@ -235,6 +235,7 @@ def _points_geojson(layer: dict[str, Any], vkey: str) -> dict[str, Any]:
                 "n_valid_years": pt.get("n_valid_years"),
                 "radiation_station_id": pt.get("radiation_station_id"),
                 "reason": pt.get("reason"),
+                "key_reasons": pt.get("key_reasons") or {},
             },
         }
         for pt in layer["points"]

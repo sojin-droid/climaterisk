@@ -83,7 +83,14 @@ export function StationPanel({
                 )}
                 {k.label}
               </td>
-              <td style={{ textAlign: "right" }}>{fmtDays(station.values[k.key], k.scale)}</td>
+              <td style={{ textAlign: "right" }}>
+                {fmtDays(station.values[k.key], k.scale)}
+                {station.key_reasons?.[k.key] && (
+                  <div className="hint" data-testid={`key-reason-${k.key}`} style={{ fontSize: 11 }}>
+                    {station.key_reasons[k.key]}
+                  </div>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
