@@ -219,7 +219,10 @@ def test_png_rows_follow_web_mercator(tmp_path: Path, monkeypatch: pytest.Monkey
     rgba = decode(grid.grid_png(store.load_layer("m"), "slr0"))
     painted = np.flatnonzero(rgba[:, 1, 3] > 0)
     assert rgba.shape[0] == rows and painted.size >= 1
-    y = grid._mercator_y
+
+    def y(phi: float) -> float:  # Web Mercator y (independent of the module under test)
+        return float(np.log(np.tan(np.pi / 4 + np.radians(phi) / 2)))
+
     expected = (y(north) - y(lat)) / (y(north) - y(south)) * rows
     assert min(abs(painted - expected)) <= 1
     plate_carree_row = (north - lat) / (north - south) * rows
