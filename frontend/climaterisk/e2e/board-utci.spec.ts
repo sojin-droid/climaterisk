@@ -27,7 +27,7 @@ const META = {
   cell_km_ns: null,
   cell_km_ew: null,
   n_stations: 2,
-  n_with_value: 1,
+  n_with_value: { obs_2000_2019: 1, ssp245_change: 1 },
   hazard_source: "KMA ASOS UTCI (fixture)",
   boundary_source: "관측소 지점 (fixture)",
   use_tier: "S",

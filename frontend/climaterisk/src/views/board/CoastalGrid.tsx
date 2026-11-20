@@ -1,20 +1,39 @@
 // Coastal flood depth drawn as one PNG overlay (server-encoded 3x3 block maxima of the 3-arcsec
 // grid); a click is answered from the native 90 m cell: sea, dry land (0 m) and a missing
 // terrain tile are three different answers, never all "0".
+import { useState } from "react";
 import { ImageOverlay } from "react-leaflet";
 import { gridImageUrl, type BoardKey, type BoardMeta, type GridLookup } from "../../lib/board";
 
 /** The PNG of `keyName`; `bounds` from the layer meta; alpha already in the picture. */
 export function CoastalGridOverlay({ meta, keyName }: { meta: BoardMeta; keyName: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
   if (!meta.bounds) return null;
+  const id = `${meta.layer}|${keyName}`;
   return (
-    <ImageOverlay
-      key={`${meta.layer}|${keyName}`}
-      url={gridImageUrl(meta.layer, keyName)}
-      bounds={meta.bounds}
-      opacity={1}
-      className="board-grid-image"
-    />
+    <>
+      <ImageOverlay
+        key={id}
+        url={gridImageUrl(meta.layer, keyName)}
+        bounds={meta.bounds}
+        opacity={1}
+        className="board-grid-image"
+        eventHandlers={{
+          load: () => setFailed((cur) => (cur === id ? null : cur)),
+          error: () => setFailed(id),
+        }}
+      />
+      {failed === id && (
+        <div
+          role="alert"
+          data-testid="grid-image-error"
+          className="hint"
+          style={{ position: "absolute", left: 12, bottom: 28, zIndex: 1000, background: "var(--bg, #fff)", padding: "4px 8px", border: "1px solid var(--border)" }}
+        >
+          해안 격자 파일이 없습니다 (503)
+        </div>
+      )}
+    </>
   );
 }
 

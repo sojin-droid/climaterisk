@@ -53,7 +53,7 @@ export interface BoardMeta {
   role_label?: string;
   /** Points layers: stations drawn / stations with a value. */
   n_stations?: number;
-  n_with_value?: number;
+  n_with_value?: Record<string, number>;
   /** Grid layers: `[[south, west], [north, east]]` of the PNG overlay. */
   bounds?: [[number, number], [number, number]];
   /** Grid layers: native cell size (degrees) and the display reduction (cells per PNG pixel side). */
@@ -163,6 +163,8 @@ export interface BoardStationFeature {
     n_valid_years: number | null;
     radiation_station_id: number | null;
     reason: string | null;
+    /** Why a single key is null although the station is valid (`{key: text}`). */
+    key_reasons?: Record<string, string>;
   };
 }
 

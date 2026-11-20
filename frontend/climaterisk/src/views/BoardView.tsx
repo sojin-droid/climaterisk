@@ -659,6 +659,12 @@ export function BoardView({
     return [...new Set([...req, ...meta.periods_kept])].sort((a, b) => a - b);
   }, [meta]);
 
+  // newest grid click wins: an older answer, or one arriving after a layer / key switch, is dropped
+  const gridClickId = useRef(0);
+  useEffect(() => {
+    gridClickId.current += 1;
+  }, [meta, key]);
+
   const pickPoint = (lon: number, lat: number) => {
     if (!meta) return;
     setRegion(null);
@@ -668,12 +674,15 @@ export function BoardView({
     setSearchText("");
     if (meta.layer_kind === "grid") {
       setPicked(null);
+      const clickId = ++gridClickId.current;
       getGridLookup(meta.layer, lon, lat)
         .then((h) => {
+          if (clickId !== gridClickId.current) return;
           setGridHit(h);
           setGridError(null);
         })
         .catch((e: Error) => {
+          if (clickId !== gridClickId.current) return;
           setGridHit(null);
           setGridError(e instanceof GridLookupError && e.status === 404 ? null : e.message);
           setOutside(true);
