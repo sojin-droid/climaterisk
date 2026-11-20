@@ -1,4 +1,3 @@
-# ruff: noqa: E501  (LaTeX lines in the Algorithm: docstrings)
 """In-memory shapefile reader and EPSG:5186 transform for flood-map display.
 
 The 홍수위험지도 (공공누리 제4유형) may be displayed locally but never stored or derived into
@@ -33,6 +32,7 @@ _LAM0 = np.radians(127.0)  # central meridian [rad]
 _K0 = 1.0
 _FE = 200000.0  # false easting [m]
 _FN = 600000.0  # false northing [m]
+_MAX_MEMBER_BYTES = 512 * 1024 * 1024  # refuse larger zip members (in-memory read)
 _E2 = 2 * _F - _F * _F
 _EP2 = _E2 / (1 - _E2)
 
@@ -62,12 +62,29 @@ def read_member(zpath: Path, suffix: str) -> bytes:
 
     Raises:
         KeyError: No member ends with ``suffix``.
+        ValueError: The member is larger than 512 MB.
     """
     with zipfile.ZipFile(zpath) as zf:
         for name in zf.namelist():
             if name.lower().endswith(suffix.lower()):
+                if zf.getinfo(name).file_size > _MAX_MEMBER_BYTES:
+                    raise ValueError(f"zip member too large: {suffix}")
                 return zf.read(name)
     raise KeyError(suffix)
+
+
+def _polygon_record(data: bytes, start: int, end: int) -> ShpRecord:
+    """Parse and validate one polygon record body spanning ``data[start:end]``."""
+    if end - start < 44:
+        raise ValueError("polygon record too short")
+    n_parts, n_pts = struct.unpack_from("<2i", data, start + 36)
+    if not 0 < n_parts <= n_pts or 44 + 4 * n_parts + 16 * n_pts > end - start:
+        raise ValueError("polygon record part/point counts out of bounds")
+    parts = np.frombuffer(data, "<i4", n_parts, start + 44).astype(np.int64)
+    if parts[0] != 0 or parts[-1] >= n_pts or np.any(np.diff(parts) <= 0):
+        raise ValueError("polygon record part indices invalid")
+    xy = np.frombuffer(data, "<f8", 2 * n_pts, start + 44 + 4 * n_parts)
+    return ShpRecord(xy.reshape(n_pts, 2).astype(np.float64), parts)
 
 
 def read_shp_records(data: bytes) -> list[ShpRecord]:
@@ -80,8 +97,11 @@ def read_shp_records(data: bytes) -> list[ShpRecord]:
         One :class:`ShpRecord` per record, in file order.
 
     Raises:
-        ValueError: A record has another shape type, or the file is truncated.
+        ValueError: Bad file code/header, an invalid record length or part/point
+            layout, or a record of another shape type.
     """
+    if len(data) < 100 or struct.unpack_from(">i", data, 0)[0] != 9994:
+        raise ValueError("not a shapefile (bad file code or short header)")
     records: list[ShpRecord] = []
     pos = 100
     n = len(data)
@@ -89,16 +109,13 @@ def read_shp_records(data: bytes) -> list[ShpRecord]:
         (content_words,) = struct.unpack_from(">i", data, pos + 4)
         start = pos + 8
         end = start + 2 * content_words
-        if end > n:
-            raise ValueError("truncated shapefile record")
+        if content_words < 2 or end <= pos or end > n:
+            raise ValueError("invalid shapefile record length")
         (shape_type,) = struct.unpack_from("<i", data, start)
         if shape_type == 0:
             records.append(ShpRecord(np.empty((0, 2), np.float64), np.empty(0, np.int64)))
         elif shape_type == 5:
-            n_parts, n_pts = struct.unpack_from("<2i", data, start + 36)
-            parts = np.frombuffer(data, "<i4", n_parts, start + 44).astype(np.int64)
-            xy = np.frombuffer(data, "<f8", 2 * n_pts, start + 44 + 4 * n_parts)
-            records.append(ShpRecord(xy.reshape(n_pts, 2).astype(np.float64), parts))
+            records.append(_polygon_record(data, start, end))
         else:
             raise ValueError(f"unsupported shape type {shape_type}")
         pos = end
@@ -106,7 +123,7 @@ def read_shp_records(data: bytes) -> list[ShpRecord]:
     return records
 
 
-def read_dbf_column(data: bytes, column: str, encoding: str = "cp949") -> list[str]:
+def read_dbf_column(data: bytes, column: str, encoding: str = "cp949") -> list[str | None]:
     """Read one column of a dBASE III ``.dbf`` as stripped strings.
 
     Args:
@@ -115,14 +132,19 @@ def read_dbf_column(data: bytes, column: str, encoding: str = "cp949") -> list[s
         encoding: Text encoding of the values.
 
     Returns:
-        Values of the non-deleted records, in order.
+        Exactly one entry per dbf record, in order; ``None`` for a deleted record, so
+        that indices stay aligned with the ``.shp`` records (the caller draws nothing
+        for ``None``).
 
     Raises:
         KeyError: ``column`` is not a field of the file.
+        ValueError: The file is shorter than its header declares.
     """
     n_rec, head_len, rec_len = struct.unpack_from("<IHH", data, 4)
     offset = 1  # byte 0 of each record is the deletion flag
     found: tuple[int, int] | None = None
+    if head_len + n_rec * rec_len > len(data):
+        raise ValueError("dbf shorter than its header declares")
     pos = 32
     while pos < head_len and data[pos] != 0x0D:
         name = data[pos : pos + 11].split(b"\x00")[0].decode("ascii", "replace")
@@ -134,10 +156,11 @@ def read_dbf_column(data: bytes, column: str, encoding: str = "cp949") -> list[s
     if found is None:
         raise KeyError(column)
     off, length = found
-    out: list[str] = []
+    out: list[str | None] = []
     for i in range(n_rec):
         rec = head_len + i * rec_len
         if data[rec : rec + 1] == b"*":
+            out.append(None)
             continue
         out.append(data[rec + off : rec + off + length].decode(encoding, "replace").strip())
     return out
@@ -208,6 +231,11 @@ def clip_ring(xy: np.ndarray, box: tuple[float, float, float, float]) -> np.ndar
         $P_i + t\\,(P_{i+1}-P_i)$ with $t = (b - u_i)/(u_{i+1} - u_i)$.
         ASCII: t = (b - u_i) / (u_i+1 - u_i); hit = P_i + t * (P_i+1 - P_i).
 
+    Note:
+        Sutherland-Hodgman can join separate pieces of a concave ring with zero-area
+        edges along the box boundary, so callers must fill the result without stroking
+        its outline.
+
     Args:
         xy: ``(n, 2)`` ring vertices (closed or open).
         box: ``(xmin, ymin, xmax, ymax)`` in the same units as ``xy``.
@@ -255,12 +283,16 @@ def lonlat_to_tm5186(lon: np.ndarray, lat: np.ndarray) -> tuple[np.ndarray, np.n
     """Forward Transverse Mercator, WGS84/Korea 2000 degrees to EPSG:5186 metres.
 
     Algorithm:
-        Snyder (1987) USGS PP 1395 eqs. 8-9..8-11 on GRS80. With $N = a/\\sqrt{1-e^2\\sin^2\\varphi}$,
+        Snyder (1987) USGS PP 1395 eqs. 8-9..8-11 on GRS80.
+        With $N = a/\\sqrt{1-e^2\\sin^2\\varphi}$,
         $T=\\tan^2\\varphi$, $C=e'^2\\cos^2\\varphi$, $A=(\\lambda-\\lambda_0)\\cos\\varphi$:
-        $$x = F_E + k_0 N\\left[A + (1-T+C)\\tfrac{A^3}{6} + (5-18T+T^2+72C-58e'^2)\\tfrac{A^5}{120}\\right]$$
-        $$y = F_N + k_0\\left\\{M-M_0 + N\\tan\\varphi\\left[\\tfrac{A^2}{2} + (5-T+9C+4C^2)\\tfrac{A^4}{24}
+        $$x = F_E + k_0 N\\left[A + (1-T+C)\\tfrac{A^3}{6}
+        + (5-18T+T^2+72C-58e'^2)\\tfrac{A^5}{120}\\right]$$
+        $$y = F_N + k_0\\left\\{M-M_0 + N\\tan\\varphi\\left[\\tfrac{A^2}{2}
+        + (5-T+9C+4C^2)\\tfrac{A^4}{24}
         + (61-58T+T^2+600C-330e'^2)\\tfrac{A^6}{720}\\right]\\right\\}$$
-        ASCII: x = FE + k0*N*(A + (1-T+C)A^3/6 + ...); y = FN + k0*(M - M0 + N*tan(phi)*(A^2/2 + ...)).
+        ASCII: x = FE + k0*N*(A + (1-T+C)A^3/6 + ...);
+        y = FN + k0*(M - M0 + N*tan(phi)*(A^2/2 + ...)).
         Symbols: lon/lat in degrees; $\\varphi_0=38^\\circ$, $\\lambda_0=127^\\circ$, $k_0=1$,
         $F_E=200000$ m, $F_N=600000$ m, $a=6378137$ m, $f=1/298.257222101$; $M$ meridian arc [m].
 
@@ -301,7 +333,8 @@ def tm5186_to_lonlat(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarr
     Algorithm:
         Snyder (1987) eqs. 8-12..8-18. Footpoint latitude from
         $M = M_0 + (y-F_N)/k_0$, $\\mu = M/\\left[a(1-e^2/4-3e^4/64-5e^6/256)\\right]$ and
-        $\\varphi_1=\\mu+(\\tfrac{3e_1}{2}-\\tfrac{27e_1^3}{32})\\sin 2\\mu+(\\tfrac{21e_1^2}{16}-\\tfrac{55e_1^4}{32})\\sin 4\\mu
+        $\\varphi_1=\\mu+(\\tfrac{3e_1}{2}-\\tfrac{27e_1^3}{32})\\sin 2\\mu
+        +(\\tfrac{21e_1^2}{16}-\\tfrac{55e_1^4}{32})\\sin 4\\mu
         +\\tfrac{151e_1^3}{96}\\sin 6\\mu+\\tfrac{1097e_1^4}{512}\\sin 8\\mu$. With
         $D=(x-F_E)/(N_1k_0)$, $R_1=a(1-e^2)/(1-e^2\\sin^2\\varphi_1)^{3/2}$:
         $$\\varphi=\\varphi_1-\\tfrac{N_1\\tan\\varphi_1}{R_1}\\left[\\tfrac{D^2}{2}-(5+3T_1+10C_1-4C_1^2-9e'^2)\\tfrac{D^4}{24}
@@ -360,10 +393,12 @@ def _wkt_param(text: str, name: str) -> float | None:
 def prj_is_5186(prj_text: str | None) -> bool:
     """Whether a ``.prj`` describes EPSG:5186 (the only CRS this reader can display).
 
-    Missing or empty text counts as 5186 (the worker's default). Otherwise the WKT must
-    be a Transverse Mercator on GRS80 with latitude of origin 38, central meridian 127,
-    scale 1, false easting 200000 and false northing 600000 (tolerance 1e-6). The names
-    ``Korea_2000_Korea_Central_Belt_2010`` and ``EPSG","5186"`` are accepted as given.
+    Missing or empty text counts as 5186 (the worker's default). A WKT with no
+    ``PARAMETER`` at all is accepted by the name ``Korea_2000_Korea_Central_Belt_2010`` or
+    ``EPSG","5186"``. Any WKT with parameters must be ``Transverse_Mercator`` on a GRS80
+    or WGS84 spheroid (identical at display precision) with metre units, latitude of
+    origin 38, central meridian 127, scale 1, false easting 200000 and false northing
+    600000 (tolerance 1e-6); a matching name never overrides a failing parameter.
 
     Args:
         prj_text: Contents of the ``.prj`` member, or ``None``.
@@ -373,16 +408,20 @@ def prj_is_5186(prj_text: str | None) -> bool:
     """
     if prj_text is None or not prj_text.strip():
         return True
-    if "Korea_2000_Korea_Central_Belt_2010" in prj_text or 'EPSG","5186"' in prj_text:
-        return True
-    if "transverse_mercator" not in prj_text.lower():
+    if "PARAMETER[" not in prj_text.upper():
+        return "Korea_2000_Korea_Central_Belt_2010" in prj_text or 'EPSG","5186"' in prj_text
+    if not re.search(r'PROJECTION\["Transverse_Mercator"\]', prj_text, re.IGNORECASE):
         return False
     spheroid = re.search(
         r'SPHEROID\["[^"]*",\s*([-+0-9.eE]+),\s*([-+0-9.eE]+)', prj_text, re.IGNORECASE
     )
     if spheroid is None or abs(float(spheroid.group(1)) - _A) > 1e-3:
         return False
-    if abs(float(spheroid.group(2)) - 298.257222101) > 1e-6:
+    inv_f = float(spheroid.group(2))
+    if min(abs(inv_f - 298.257222101), abs(inv_f - 298.257223563)) > 1e-6:
+        return False
+    unit = re.findall(r'UNIT\["[^"]*",\s*([-+0-9.eE]+)', prj_text, re.IGNORECASE)
+    if not unit or abs(float(unit[-1]) - 1.0) > 1e-9:  # last UNIT = the projected (linear) one
         return False
     expected = {
         "latitude_of_origin": 38.0,
