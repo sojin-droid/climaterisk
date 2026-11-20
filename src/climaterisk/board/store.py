@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from climaterisk import paths
+from climaterisk.board import roles
+from climaterisk.config import get_settings
 
 _Ring = list[list[float]]
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -62,6 +64,21 @@ def list_layers() -> list[dict[str, Any]]:
 
     out.extend(floodmap_view.virtual_layers())
     return out
+
+
+def _layer_methods() -> dict[str, str]:
+    """The ``rank1.layer_methods`` block of ``visual_board.json`` (layer name -> method id)."""
+    path = get_settings().library_path / "visual_board.json"
+    cfg: dict[str, str] = json.loads(path.read_text(encoding="utf-8"))["rank1"]["layer_methods"]
+    return cfg
+
+
+def _with_role(meta: dict[str, Any]) -> dict[str, Any]:
+    """Copy of ``meta`` with ``method_id``, ``method_role``, ``method_rank``, ``role_label``.
+
+    The store's cached meta is never mutated; only what is served carries the role.
+    """
+    return {**meta, **roles.layer_role(meta, _layer_methods())}
 
 
 def load_layer(name: str) -> dict[str, Any]:

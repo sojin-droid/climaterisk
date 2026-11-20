@@ -4,6 +4,9 @@
 /** "share" 0..1 frequency, "spei" index value, "level" a physical quantity, "ratio" a future / base change, "difference" a future − base change (days). */
 export type BoardScale = "share" | "spei" | "level" | "ratio" | "difference";
 
+/** "main" = registry rank-1 method (1순위), "check" = its sub check (검증), "reference" = any other method (참고). */
+export type BoardMethodRole = "main" | "check" | "reference";
+
 export interface BoardKey {
   key: string;
   label: string;
@@ -43,7 +46,11 @@ export interface BoardMeta {
   layer_kind?: "pieces" | "points" | "grid" | "floodmap";
   /** Reading limit shown next to the values (points layers). */
   risk_caveat?: string;
-  method_id?: string;
+  method_id?: string | null;
+  /** Role of the layer's method in the method registry; absent = reference. */
+  method_role?: BoardMethodRole;
+  method_rank?: 1 | null;
+  role_label?: string;
   /** Points layers: stations drawn / stations with a value. */
   n_stations?: number;
   n_with_value?: number;
@@ -86,6 +93,17 @@ export interface BoardLitpop {
 export type BoardStatus = "base_zero" | "both_zero" | "null";
 
 export const isChangeLayer = (meta: BoardMeta | null | undefined): boolean => meta?.quantity === "change";
+
+export const methodRole = (meta: BoardMeta | null | undefined): BoardMethodRole => meta?.method_role ?? "reference";
+
+export const ROLE_LABEL: Record<BoardMethodRole, string> = { main: "1순위", check: "검증", reference: "참고" };
+
+export const roleBadgeText = (meta: BoardMeta): string => {
+  const role = methodRole(meta);
+  if (role === "main") return `1순위 — 방법 등록표의 주 방법 (${meta.method_id ?? ""})`;
+  if (role === "check") return "검증 — 주 방법을 확인하는 보조 계산이며 결과가 아닙니다";
+  return "참고 — 등록표의 1순위가 아닌 다른 방법입니다. 대표값이 아니며 빈칸을 채우지 않습니다";
+};
 
 export type BoardValues = Record<string, number | null>;
 

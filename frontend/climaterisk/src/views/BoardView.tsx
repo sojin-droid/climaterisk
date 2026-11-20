@@ -29,6 +29,9 @@ import {
   featureCentre,
   litpopRadiusPx,
   isChangeLayer,
+  methodRole,
+  ROLE_LABEL,
+  roleBadgeText,
   keyQuantity,
   paletteClasses,
   paletteColor,
@@ -80,13 +83,22 @@ const PERIL_LABELS: Record<string, string> = {
   pluvial_flood: "도시 침수",
 };
 const perilLabel = (p?: string) => (p && PERIL_LABELS[p]) || p || "기타";
-const ABSOLUTE_HEAD = "절대값 · Absolute";
-const CHANGE_HEAD = "변화 · Change (미래 ÷ 기준)";
+const MAIN_HEAD = "1순위 · Rank 1";
+const CHECK_HEAD = "검증 · Check";
+const REFERENCE_HEAD = "참고 · Reference";
+const REFERENCE_CHANGE_HEAD = "참고 · Reference — 변화";
 
+/** Selector groups: 1순위, 검증, then 참고 (absolute, then change layers); each split by peril. */
 function layerGroups(layers: BoardMeta[]): { label: string; layers: BoardMeta[] }[] {
   const groups = new Map<string, BoardMeta[]>();
-  for (const head of [ABSOLUTE_HEAD, CHANGE_HEAD]) {
-    for (const l of layers.filter((x) => isChangeLayer(x) === (head === CHANGE_HEAD))) {
+  const heads: [string, (x: BoardMeta) => boolean][] = [
+    [MAIN_HEAD, (x) => methodRole(x) === "main"],
+    [CHECK_HEAD, (x) => methodRole(x) === "check"],
+    [REFERENCE_HEAD, (x) => methodRole(x) === "reference" && !isChangeLayer(x)],
+    [REFERENCE_CHANGE_HEAD, (x) => methodRole(x) === "reference" && isChangeLayer(x)],
+  ];
+  for (const [head, pick] of heads) {
+    for (const l of layers.filter(pick)) {
       const label = `${head} — ${perilLabel(l.peril)}`;
       groups.set(label, [...(groups.get(label) ?? []), l]);
     }
@@ -551,8 +563,8 @@ export function BoardView({
     getBoardLayers()
       .then((ls) => {
         setLayers(ls);
-        // open on an absolute layer; the change layers are the second group of the selector
-        const first = ls.find((l) => !isChangeLayer(l)) ?? ls[0];
+        // open on the first rank-1 layer; else an absolute layer (change layers come last)
+        const first = ls.find((l) => methodRole(l) === "main") ?? ls.find((l) => !isChangeLayer(l)) ?? ls[0];
         if (first) setLayerName(first.layer);
       })
       .catch((e: Error) => setError(e.message));
@@ -897,7 +909,10 @@ export function BoardView({
                       style={{ width: "100%", textAlign: "left", fontSize: 12, ...(on ? { borderColor: "var(--accent)" } : {}) }}
                       onClick={() => activateRow(row)}
                     >
-                      <strong>{row.label}</strong>
+                      <strong>
+                        {m ? `${ROLE_LABEL[methodRole(m)]} · ` : ""}
+                        {row.label}
+                      </strong>
                       <div className="hint">
                         {headlineLabel(m, row.headline_key)} · 조각 {row.n_pieces}개 ·{" "}
                         {row.headline === null
@@ -1029,6 +1044,9 @@ export function BoardView({
                 ) : (
                   <strong>재해 격자 {Math.round(meta.resolution_arcsec)}″ ≈ {meta.cell_km_ns.toFixed(1)}×{meta.cell_km_ew.toFixed(1)} km</strong>
                 )}
+              </div>
+              <div className="hint" data-testid="badge-role">
+                <strong>{roleBadgeText(meta)}</strong>
               </div>
               <div className="hint" data-testid="badge-tier">
                 <strong>{meta.use_tier} — {meta.use_tier_reason}</strong>

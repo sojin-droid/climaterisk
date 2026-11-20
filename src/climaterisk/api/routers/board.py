@@ -34,15 +34,14 @@ def palettes() -> dict[str, Any]:
 
 @router.get("/layers")
 def layers() -> list[dict[str, Any]]:
-    """Meta of every available layer."""
-    return store.list_layers()
+    """Meta of every available layer, with its method role (1순위 / 검증 / 참고)."""
+    return [store._with_role(m) for m in store.list_layers()]
 
 
 @router.get("/layers/{name}")
 def layer_meta(name: str) -> dict[str, Any]:
-    """Meta of one layer."""
-    meta: dict[str, Any] = _layer(name)["meta"]
-    return meta
+    """Meta of one layer, with its method role (1순위 / 검증 / 참고)."""
+    return store._with_role(_layer(name)["meta"])
 
 
 @router.get("/layers/{name}/geojson")

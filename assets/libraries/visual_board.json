@@ -427,6 +427,13 @@
           "hazard_source": "환경부 홍수위험지도 도시침수지도 (공공누리 제4유형) — 이 컴퓨터 화면에서만 표시, 저장하지 않음"
         }
       }
+    },
+    "layer_methods": {
+      "tropical_cyclone_hist_kor": "tc.dataapi_country",
+      "tropical_cyclone_rcp45_2040_kor": "tc.dataapi_country",
+      "tropical_cyclone_rcp60_2040_kor": "tc.dataapi_country",
+      "tropical_cyclone_rcp85_2040_kor": "tc.dataapi_country",
+      "heat_days_kor": "hw.utci_vs_heat_days"
     }
   }
 }
