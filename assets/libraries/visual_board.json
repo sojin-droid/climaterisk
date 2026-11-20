@@ -398,6 +398,35 @@
       "layer": "coastal_khoa_kor",
       "bbox": [124.0, 33.0, 131.9, 38.9],
       "display_factor": 3
+    },
+    "floodmap_view": {
+      "min_zoom": 13,
+      "max_span_deg": 0.35,
+      "max_files_per_view": 8,
+      "max_vertices": 800000,
+      "view_margin": 0.1,
+      "layers": {
+        "floodmap_river_kor": {
+          "label": "하천 홍수 · 홍수위험지도 원형 (국가·지방하천)",
+          "peril": "river_flood",
+          "families": ["national", "local"],
+          "periods_kept": [100, 200, 500],
+          "method_id": "rf.floodmap_class",
+          "use_tier": "I",
+          "use_tier_reason": "공식 지도 침수심 등급을 그대로 표시(방어 미적용, 현재만). 국내 실측 검증 없음, 등급 순서는 추정(SCOPE river_flood 행)",
+          "hazard_source": "환경부 홍수위험지도 하천범람지도 (공공누리 제4유형) — 이 컴퓨터 화면에서만 표시, 저장하지 않음"
+        },
+        "floodmap_urban_kor": {
+          "label": "도시 침수 · 도시침수지도 원형 (100년)",
+          "peril": "pluvial_flood",
+          "families": ["urban"],
+          "periods_kept": [100],
+          "method_id": "pf.floodmap_urban_class",
+          "use_tier": "S",
+          "use_tier_reason": "공식 지도 100년 하나, 현재만",
+          "hazard_source": "환경부 홍수위험지도 도시침수지도 (공공누리 제4유형) — 이 컴퓨터 화면에서만 표시, 저장하지 않음"
+        }
+      }
     }
   }
 }

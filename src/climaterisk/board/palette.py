@@ -73,6 +73,8 @@ def classes(quantity: str, family: str | None = None) -> list[dict[str, Any]]:
     Returns:
         ``[{"up_to": float | None, "color": str, "label": str}, ...]``; ``up_to`` is None for
         the open last class. ``spei_stage``: driest stage first, then the "none" class.
+        A coded quantity (``codes``): one class per code in code order, ``up_to`` None, plus
+        a ``code`` key.
 
     Raises:
         KeyError: Unknown quantity (or a ``loss_ratio`` call without a known family).
@@ -99,6 +101,12 @@ def classes(quantity: str, family: str | None = None) -> list[dict[str, Any]]:
             }
         )
         return out
+    if "codes" in q:
+        ramp = _ramp(spec, q)
+        return [
+            {"up_to": None, "color": ramp[c["step"]], "label": c["label"], "code": code}
+            for code, c in q["codes"].items()
+        ]
     ramp = _ramp(spec, q, family)
     breaks = q["breaks"]
     out = []
@@ -113,6 +121,25 @@ def classes(quantity: str, family: str | None = None) -> list[dict[str, Any]]:
             {"up_to": breaks[i] if i < len(breaks) else None, "color": ramp[step], "label": label}
         )
     return out
+
+
+def code_color(quantity: str, code: str | None) -> str:
+    """Hex colour of a class ``code`` of a coded quantity (``floodmap_depth_class``).
+
+    Args:
+        quantity: Key of ``quantities`` that has ``codes`` (code -> ramp ``step`` and label).
+        code: Class code such as ``"N332"``; None or a code the quantity does not list gives
+            the shared no-data colour.
+
+    Raises:
+        KeyError: Unknown quantity.
+    """
+    spec = load_palettes()
+    q = _quantity(spec, quantity)
+    entry = (q.get("codes") or {}).get(code) if code is not None else None
+    if entry is None:
+        return str(spec["shared"]["null"]["color"])
+    return str(_ramp(spec, q)[entry["step"]])
 
 
 def color(quantity: str, value: float | None, family: str | None = None) -> str:

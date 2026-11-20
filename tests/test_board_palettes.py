@@ -80,6 +80,12 @@ def test_every_peril_has_a_family_and_quantities_are_well_formed() -> None:
             assert len(q["steps"]) == len(br) + 1, name
             assert q["steps"] == sorted(set(q["steps"])), name
             assert isinstance(q["zero_means_none"], bool), name
+        if "codes" in q:
+            ramp_len = len(FAM[q["family"]]["ramp"])
+            assert "breaks" not in q, name
+            for code, entry in q["codes"].items():
+                assert isinstance(entry["step"], int) and 0 <= entry["step"] < ramp_len, code
+                assert entry["label"].strip(), code
     ch = SPEC["change"]
     assert len(ch["colors"]) == len(ch["breaks"]) + 1 == len(ch["labels"])
     mid = ch["colors"][len(ch["colors"]) // 2]

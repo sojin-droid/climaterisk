@@ -58,6 +58,9 @@ def list_layers() -> list[dict[str, Any]]:
             out.append(load_layer(name)["meta"])
         except (KeyError, ValueError, OSError):
             continue
+    from climaterisk.board import floodmap_view  # local: keeps the import graph acyclic
+
+    out.extend(floodmap_view.virtual_layers())
     return out
 
 
@@ -73,6 +76,11 @@ def load_layer(name: str) -> dict[str, Any]:
     try:
         mtime = path.stat().st_mtime
     except OSError:
+        from climaterisk.board import floodmap_view
+
+        for meta in floodmap_view.virtual_layers():
+            if meta["layer"] == name:
+                return {"meta": meta, "pieces": []}
         raise KeyError(name) from None
     key = str(path)
     with _lock:
@@ -160,8 +168,11 @@ def geojson(layer: dict[str, Any], key: float | str) -> dict[str, Any]:
     """FeatureCollection of the pieces coloured by ``key`` (return period or metric key).
 
     Raises:
-        ValueError: Unknown key (see ``_resolve_key``).
+        ValueError: Unknown key (see ``_resolve_key``), or a flood-map layer (use
+            ``/board/floodmap``).
     """
+    if layer_kind(layer) == "floodmap":
+        raise ValueError("floodmap layer: use /board/floodmap")
     vkey = _resolve_key(layer, key)
     if layer_kind(layer) == "grid":
         raise ValueError("grid layer: use /image")
@@ -234,7 +245,8 @@ def _in_polygon(x: float, y: float, rings: list[_Ring]) -> bool:
 def lookup(layer: dict[str, Any], lon: float, lat: float) -> dict[str, Any] | None:
     """The piece containing ``(lon, lat)`` (even-odd, holes excluded) or ``None``.
 
-    A points layer has no value between stations: always ``None``. A grid layer answers from
+    A points layer has no value between stations, and a flood-map layer is drawn per view
+    (``/board/floodmap``): both always ``None``. A grid layer answers from
     its grid (``grid.grid_lookup``: sea / land with depths / no data, ``None`` outside).
     """
     meta = layer["meta"]
@@ -242,7 +254,7 @@ def lookup(layer: dict[str, Any], lon: float, lat: float) -> dict[str, Any] | No
         from climaterisk.board import grid  # local: grid imports this module
 
         return grid.grid_lookup(layer, lon, lat)
-    if layer_kind(layer) == "points":
+    if layer_kind(layer) in ("points", "floodmap"):
         return None
     for piece in layer["pieces"]:
         for poly, (x0, y0, x1, y1) in zip(piece["polygons"], piece["_boxes"], strict=True):
