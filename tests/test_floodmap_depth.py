@@ -119,6 +119,32 @@ def test_clip_window_border_is_not_a_flood_edge() -> None:
     np.testing.assert_allclose(h, 4.0, atol=1e-9)
 
 
+def test_edge_depth_without_ground_at_the_asset_skips_the_windows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A wide extent (side edges 20 km away, ends 60 km): windows double until they reach an edge.
+    classes = [("N331", box(-20_000, -60_000, 20_000, 60_000))]
+    windows: list[float] = []
+    real = fd.local_extent
+
+    def counting(cls, x, y, half):  # type: ignore[no-untyped-def]
+        windows.append(half)
+        return real(cls, x, y, half)
+
+    monkeypatch.setattr(fd, "local_extent", counting)
+
+    def gap_at_asset(xy):  # type: ignore[no-untyped-def]
+        xy = np.asarray(xy, dtype=float)
+        return np.where(np.hypot(xy[:, 0], xy[:, 1]) < 1, np.nan, 1.0)
+
+    assert np.isnan(fd.edge_depth(0.0, 0.0, classes, gap_at_asset))
+    assert windows == []  # no window: the asset's own ground decides
+    # with ground at the asset the windows run as before and find the edge
+    h = fd.edge_depth(0.0, 0.0, classes, v_valley())
+    np.testing.assert_allclose(h, 200.0, atol=1e-9)  # edge at |x| = 20 km, z = 0.01·20,000
+    assert windows == [2000.0, 4000.0, 8000.0, 16000.0, 32000.0]
+
+
 # --------------------------------------------------------------------------- #
 # Main method: official class band                                              #
 # --------------------------------------------------------------------------- #
@@ -208,6 +234,32 @@ def test_classes_at_points_on_synthetic_maps(tmp_path: Path) -> None:
         and res["file100"][2] == str(loc)
         and res["file100"][3] is None
     )
+
+
+def test_class_index_prepares_parts_and_keeps_the_codes(tmp_path: Path) -> None:
+    """Prepared parts answer exactly as the unprepared predicate, holes and edges included."""
+    import shapely
+    from shapely.geometry import Point
+
+    # a 20,000-vertex ring with a hole (river polygons have many vertices); a box in the hole
+    t = np.linspace(0, 2 * np.pi, 20_000, endpoint=False)
+    ring = Polygon(
+        np.c_[1000 + 900 * np.cos(t), 1000 + 900 * np.sin(t)],
+        [np.c_[1000 + 300 * np.cos(t), 1000 + 300 * np.sin(t)]],
+    )
+    zp = _zip_map(tmp_path, "N_100", {"N331": ring, "N333": box(900, 900, 1100, 1100)})
+    cidx = fd.ClassIndex()
+    _tree, parts, codes = cidx.tree(str(zp))
+    assert shapely.is_prepared(parts).all()
+
+    xy = [(1000, 1000), (1000, 1500), (1000, 1250), (1100, 1000), (3000, 3000), (1000, 150)]
+    got = [cidx.code_at(str(zp), x, y) for x, y in xy]
+    raw = shapely.from_wkb(shapely.to_wkb(parts))  # the same parts, not prepared
+    pairs = list(zip(raw, codes, strict=True))
+    want = [max([str(c) for g, c in pairs if g.intersects(Point(x, y))], default="") for x, y in xy]
+    assert got == want
+    # box in hole, ring body, hole (dry), box edge (boundary counts), far away, ring body
+    assert got == ["N333", "N331", "", "N333", "", "N331"]
 
 
 class _FakeCidx:

@@ -34,6 +34,10 @@ FACTOR = 3
 CELLS_PER_DEG = 3600 // FACTOR
 #: Nearest-station threshold is evaluated on blocks of this many 90 m cells (~1.8 km).
 THRESHOLD_BLOCK_CELLS = 20
+#: Half a 1 arcsec pixel (deg). GLO-30 is registered on pixel centres (AREA_OR_POINT=Point):
+#: a tile's first pixel is *centred* on its integer corner, so the grid edge lies this far
+#: further west and north (tile N34_E126: transform origin 125.999861, 35.000139).
+PIXEL_HALF_DEG = 0.5 / 3600
 #: Amplitude columns of the KHOA harmonic-constant file (cm).
 AMPLITUDE_COLUMNS = ("M2 진폭", "S2 진폭", "K1 진폭", "O1 진폭")
 
@@ -298,6 +302,11 @@ def build_mosaic(
 ) -> Mosaic:
     """Block-min / block-max mosaic of the whole tiles covering ``(lon0, lat0, lon1, lat1)``.
 
+    The mosaic edge is the pixel edge, half a 1 arcsec pixel west and north of the tile's
+    integer corner (:data:`PIXEL_HALF_DEG`). Before 2026-11-26 the edge sat on the corner,
+    which put every cell ~12 m east and ~15 m south of the ground it describes (the same
+    fix the agrivoltaic analysis made on 2026-11-18).
+
     Args:
         bbox: ``(lon0, lat0, lon1, lat1)`` in degrees.
         allow_download: Allow a GLO-30 download for a tile that is not cached.
@@ -331,7 +340,13 @@ def build_mosaic(
     if lost:
         log.info("coastal mosaic: %d tile(s) unavailable: %s", len(lost), ", ".join(lost))
     log.debug("coastal mosaic shape=%s dtype=%s", zmin.shape, zmin.dtype)
-    return Mosaic(west=float(lo0), north=float(la1 + 1), zmin=zmin, zmax=zmax, missing=missing)
+    return Mosaic(
+        west=float(lo0) - PIXEL_HALF_DEG,
+        north=float(la1 + 1) + PIXEL_HALF_DEG,
+        zmin=zmin,
+        zmax=zmax,
+        missing=missing,
+    )
 
 
 def land_mask(mosaic: Mosaic, shp: Path) -> np.ndarray:
