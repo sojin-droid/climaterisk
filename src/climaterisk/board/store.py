@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from climaterisk import paths
+from climaterisk.board import roles
+from climaterisk.config import get_settings
 
 _Ring = list[list[float]]
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -58,7 +60,25 @@ def list_layers() -> list[dict[str, Any]]:
             out.append(load_layer(name)["meta"])
         except (KeyError, ValueError, OSError):
             continue
+    from climaterisk.board import floodmap_view  # local: keeps the import graph acyclic
+
+    out.extend(floodmap_view.virtual_layers())
     return out
+
+
+def _layer_methods() -> dict[str, str]:
+    """The ``rank1.layer_methods`` block of ``visual_board.json`` (layer name -> method id)."""
+    path = get_settings().library_path / "visual_board.json"
+    cfg: dict[str, str] = json.loads(path.read_text(encoding="utf-8"))["rank1"]["layer_methods"]
+    return cfg
+
+
+def _with_role(meta: dict[str, Any]) -> dict[str, Any]:
+    """Copy of ``meta`` with ``method_id``, ``method_role``, ``method_rank``, ``role_label``.
+
+    The store's cached meta is never mutated; only what is served carries the role.
+    """
+    return {**meta, **roles.layer_role(meta, _layer_methods())}
 
 
 def load_layer(name: str) -> dict[str, Any]:
@@ -73,6 +93,11 @@ def load_layer(name: str) -> dict[str, Any]:
     try:
         mtime = path.stat().st_mtime
     except OSError:
+        from climaterisk.board import floodmap_view
+
+        for meta in floodmap_view.virtual_layers():
+            if meta["layer"] == name:
+                return {"meta": meta, "pieces": []}
         raise KeyError(name) from None
     key = str(path)
     with _lock:
@@ -93,6 +118,11 @@ def period_key(rp: float) -> str:
 def is_metric(layer: dict[str, Any]) -> bool:
     """True for a chronic metric layer (``meta.key_kind == "metric"``)."""
     return bool(layer["meta"].get("key_kind", "return_period") == "metric")
+
+
+def layer_kind(layer: dict[str, Any]) -> str:
+    """Kind of a layer: ``meta.layer_kind`` (``points`` ...), ``"pieces"`` when absent."""
+    return str(layer["meta"].get("layer_kind", "pieces"))
 
 
 def layer_keys(layer: dict[str, Any]) -> list[str]:
@@ -155,9 +185,16 @@ def geojson(layer: dict[str, Any], key: float | str) -> dict[str, Any]:
     """FeatureCollection of the pieces coloured by ``key`` (return period or metric key).
 
     Raises:
-        ValueError: Unknown key (see ``_resolve_key``).
+        ValueError: Unknown key (see ``_resolve_key``), or a flood-map layer (use
+            ``/board/floodmap``).
     """
+    if layer_kind(layer) == "floodmap":
+        raise ValueError("floodmap layer: use /board/floodmap")
     vkey = _resolve_key(layer, key)
+    if layer_kind(layer) == "grid":
+        raise ValueError("grid layer: use /image")
+    if layer_kind(layer) == "points":
+        return _points_geojson(layer, vkey)
     features = []
     for piece in layer["pieces"]:
         polys = piece["polygons"]
@@ -184,6 +221,28 @@ def geojson(layer: dict[str, Any], key: float | str) -> dict[str, Any]:
     return {"type": "FeatureCollection", "features": features}
 
 
+def _points_geojson(layer: dict[str, Any], vkey: str) -> dict[str, Any]:
+    """Point features of a points layer; ``value`` is ``values[vkey]``, null kept as None."""
+    features = [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [pt["lon"], pt["lat"]]},
+            "properties": {
+                "id": pt["id"],
+                "name": pt["name"],
+                "value": pt["values"].get(vkey),
+                "values": pt["values"],
+                "n_valid_years": pt.get("n_valid_years"),
+                "radiation_station_id": pt.get("radiation_station_id"),
+                "reason": pt.get("reason"),
+                "key_reasons": pt.get("key_reasons") or {},
+            },
+        }
+        for pt in layer["points"]
+    ]
+    return {"type": "FeatureCollection", "features": features}
+
+
 def _in_ring(x: float, y: float, ring: _Ring) -> bool:
     inside = False
     n = len(ring)
@@ -202,8 +261,19 @@ def _in_polygon(x: float, y: float, rings: list[_Ring]) -> bool:
 
 
 def lookup(layer: dict[str, Any], lon: float, lat: float) -> dict[str, Any] | None:
-    """The piece containing ``(lon, lat)`` (even-odd, holes excluded) or ``None``."""
+    """The piece containing ``(lon, lat)`` (even-odd, holes excluded) or ``None``.
+
+    A points layer has no value between stations, and a flood-map layer is drawn per view
+    (``/board/floodmap``): both always ``None``. A grid layer answers from
+    its grid (``grid.grid_lookup``: sea / land with depths / no data, ``None`` outside).
+    """
     meta = layer["meta"]
+    if layer_kind(layer) == "grid":
+        from climaterisk.board import grid  # local: grid imports this module
+
+        return grid.grid_lookup(layer, lon, lat)
+    if layer_kind(layer) in ("points", "floodmap"):
+        return None
     for piece in layer["pieces"]:
         for poly, (x0, y0, x1, y1) in zip(piece["polygons"], piece["_boxes"], strict=True):
             if x0 <= lon <= x1 and y0 <= lat <= y1 and _in_polygon(lon, lat, poly):

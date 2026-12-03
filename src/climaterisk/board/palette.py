@@ -9,7 +9,8 @@ Algorithm:
     $s_0 \\dots s_n$: $v$ null/NaN -> null colour; $v = 0$ and ``zero_means_none`` -> zero
     colour; else class $i = \\min\\{ j : v \\le b_j \\}$ ($i = n$ if $v > b_{n-1}$), colour
     ``ramp[s_i]``. ``spei_stage``: first stage (driest first) with $v \\le leq$, else zero.
-    ``change``: the same rule on the ratio with ``change.colors``.
+    ``change``: the same rule on the ratio with ``change.colors``; ``change_days``: on a
+    difference in days with ``change_days.colors``.
     ASCII: class = number of breaks strictly below v; colour = ramp[steps[class]].
 """
 
@@ -23,6 +24,7 @@ from typing import Any
 from climaterisk.config import get_settings
 
 PALETTE_FILE = "board_palettes.json"
+_CHANGE_SECTIONS = ("change", "change_days")
 
 
 @lru_cache(maxsize=1)
@@ -71,13 +73,15 @@ def classes(quantity: str, family: str | None = None) -> list[dict[str, Any]]:
     Returns:
         ``[{"up_to": float | None, "color": str, "label": str}, ...]``; ``up_to`` is None for
         the open last class. ``spei_stage``: driest stage first, then the "none" class.
+        A coded quantity (``codes``): one class per code in code order, ``up_to`` None, plus
+        a ``code`` key.
 
     Raises:
         KeyError: Unknown quantity (or a ``loss_ratio`` call without a known family).
     """
     spec = load_palettes()
-    if quantity == "change":
-        ch = spec["change"]
+    if quantity in _CHANGE_SECTIONS:
+        ch = spec[quantity]
         uppers: list[float | None] = [*ch["breaks"], None]
         return [
             {"up_to": u, "color": c, "label": lab}
@@ -97,6 +101,12 @@ def classes(quantity: str, family: str | None = None) -> list[dict[str, Any]]:
             }
         )
         return out
+    if "codes" in q:
+        ramp = _ramp(spec, q)
+        return [
+            {"up_to": None, "color": ramp[c["step"]], "label": c["label"], "code": code}
+            for code, c in q["codes"].items()
+        ]
     ramp = _ramp(spec, q, family)
     breaks = q["breaks"]
     out = []
@@ -113,11 +123,36 @@ def classes(quantity: str, family: str | None = None) -> list[dict[str, Any]]:
     return out
 
 
+def code_color(quantity: str, code: str | None) -> str:
+    """Hex colour of a class ``code`` of a coded quantity (``floodmap_depth_class``).
+
+    Args:
+        quantity: Key of ``quantities`` that has ``codes`` (code -> ramp ``step`` and label).
+        code: Class code such as ``"N332"``. None gives the shared no-data colour. A code the
+            quantity does not list gives the quantity's ``unknown`` colour (a water-family step,
+            drawn with ``unknown.opacity``) when it defines one, else the no-data colour: an
+            unrecognised class is not "no data".
+
+    Raises:
+        KeyError: Unknown quantity.
+    """
+    spec = load_palettes()
+    q = _quantity(spec, quantity)
+    entry = (q.get("codes") or {}).get(code) if code is not None else None
+    if entry is None:
+        unknown = q.get("unknown")
+        if code is not None and unknown is not None:
+            return str(_ramp(spec, q)[unknown["step"]])
+        return str(spec["shared"]["null"]["color"])
+    return str(_ramp(spec, q)[entry["step"]])
+
+
 def color(quantity: str, value: float | None, family: str | None = None) -> str:
     """Hex colour of ``value`` for ``quantity`` by ``_meta.class_rule``.
 
     Args:
-        quantity: Key of ``quantities``, or ``"change"`` (``value`` is a ratio).
+        quantity: Key of ``quantities``, ``"change"`` (``value`` is a ratio) or ``"change_days"``
+            (``value`` is a difference in days).
         value: The value; None / NaN -> the shared no-data colour.
         family: Family override, only for ``loss_ratio`` (see ``classes``).
 
@@ -126,11 +161,11 @@ def color(quantity: str, value: float | None, family: str | None = None) -> str:
     """
     spec = load_palettes()
     shared = spec["shared"]
-    if quantity == "change":
+    if quantity in _CHANGE_SECTIONS:
         if _is_null(value):
             return str(shared["null"]["color"])
         assert value is not None
-        ch = spec["change"]
+        ch = spec[quantity]
         return str(ch["colors"][_class_index(ch["breaks"], value)])
     q = _quantity(spec, quantity)
     if _is_null(value):
