@@ -114,13 +114,22 @@ export function StationPanel({
 export function StationList({
   fc,
   onPick,
+  open,
+  onToggle,
 }: {
   fc: BoardStationCollection;
   onPick: (station: Station) => void;
+  /** Open state kept by the parent so a key switch (which remounts this list) keeps it open. */
+  open: boolean;
+  onToggle: (open: boolean) => void;
 }) {
   const stations = fc.features.map((f) => f.properties).sort((a, b) => a.id - b.id);
   return (
-    <details data-testid="station-list">
+    <details
+      data-testid="station-list"
+      open={open}
+      onToggle={(e) => onToggle((e.currentTarget as HTMLDetailsElement).open)}
+    >
       <summary style={{ cursor: "pointer", fontSize: 12 }}>관측소 {stations.length}개</summary>
       <div style={{ display: "flex", flexDirection: "column", gap: 2, maxHeight: 240, overflow: "auto" }}>
         {stations.map((s) => (

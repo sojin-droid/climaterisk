@@ -536,6 +536,7 @@ export function BoardView({
   const [picked, setPicked] = useState<BoardLookup | null>(null);
   // points layers: the station picked from the map or the list
   const [station, setStation] = useState<Station | null>(null);
+  const [stationListOpen, setStationListOpen] = useState(false);
   // grid layers: the answer of the clicked native cell
   const [gridHit, setGridHit] = useState<GridLookup | null>(null);
   const [floodmapState, setFloodmapState] = useState<FloodmapState | null>(null);
@@ -1222,7 +1223,7 @@ export function BoardView({
             {isPoints && pointsFc && (
               <div data-testid="station-section" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <div className="section-title">관측소 · Stations</div>
-                <StationList fc={pointsFc} onPick={setStation} />
+                <StationList fc={pointsFc} onPick={setStation} open={stationListOpen} onToggle={setStationListOpen} />
                 {station ? (
                   <>
                     <StationPanel station={station} meta={meta} keys={metricKeys} spec={palettes} />

@@ -37,7 +37,7 @@ const UTCI = {
   peril: "heatwave",
   layer_kind: "points",
   key_kind: "metric",
-  keys: [{ key: "days_ge_32", label: "UTCI ≥ 32 °C 일수", units: "일/년", scale: "level", quantity: "heat_days" }],
+  keys: [{ key: "days_ge_32", label: "UTCI ≥ 32 °C 일수", units: "일/년", scale: "level", quantity: "utci_days_per_year" }],
   default_key: "days_ge_32",
   periods_kept: [],
   max_supported: null,
