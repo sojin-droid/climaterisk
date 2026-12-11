@@ -1,0 +1,12 @@
+figure,label,value,source
+intro_heat,obs_2000_2019 stations with a value,74,<DATA_ROOT>/derived/board/heat_utci_stations_kor.board.json
+intro_heat,obs_2000_2019 stations without a value,21,<DATA_ROOT>/derived/board/heat_utci_stations_kor.board.json
+intro_heat,ssp585_change stations with a value,73,<DATA_ROOT>/derived/board/heat_utci_stations_kor.board.json
+intro_heat,ssp585_change stations without a value,22,<DATA_ROOT>/derived/board/heat_utci_stations_kor.board.json
+intro_heat,stations,95,<DATA_ROOT>/derived/board/heat_utci_stations_kor.board.json
+intro_coastal,reference pieces drawn (rp100 > 0),124,<DATA_ROOT>/derived/board/coastal_flood_hist_kor.geojson
+intro_coastal,KHOA flooded cells in view,32194,<DATA_ROOT>/derived/board/coastal_khoa_kor.grid.npz
+intro_coastal,KHOA no-data cells in view,0,<DATA_ROOT>/derived/board/coastal_khoa_kor.grid.npz
+intro_river,pieces with 100-year depth > 0,848,<DATA_ROOT>/derived/board/river_flood_hist_kor.geojson
+intro_river,Seoul pieces,145,<DATA_ROOT>/derived/board/river_flood_hist_kor.geojson
+intro_river,Seoul pieces with 100- or 250-year depth > 0,0,<DATA_ROOT>/derived/board/river_flood_hist_kor.geojson

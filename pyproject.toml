@@ -53,6 +53,8 @@ ignore = ["RUF001", "RUF002", "RUF003", "RUF012"]
 "tests/test_municipality_physical_risk.py" = ["E501"]
 "tests/test_municipality_worker.py" = ["E501"]
 "scripts/build_hazard.py" = ["E501"]
+# Figure script: long source/caption strings printed on the figures.
+"scripts/intro_figures.py" = ["E501"]
 "worker/climaterisk_worker/catalog.py" = ["E501"]
 "worker/climaterisk_worker/hazard_convert.py" = ["E501"]
 "worker/climaterisk_worker/cost_benefit.py" = ["E501"]
