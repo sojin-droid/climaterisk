@@ -390,35 +390,42 @@ def heat() -> None:
 # ---------------------------------------------------------------- figure 2: coastal (reference 30" vs KHOA 3")
 
 
-def coastal(extent_ll=(126.45, 126.85, 35.85, 36.15)) -> None:
+COASTAL_LL = (126.45, 126.85, 35.85, 36.15)
+COASTAL_EDGES = [0, 0.25, 0.5, 1.0, 2.0, 1e9]
+COASTAL_LABELS = ["< 0.25", "0.25–0.5", "0.5–1", "1–2", "≥ 2"]
+
+
+def _ll_extent(extent_ll) -> tuple:
     lo0, lo1, la0, la1 = extent_ll
     xa, ya = TO5179.transform([lo0, lo1], [la0, la1])
-    extent = (xa[0], xa[1], ya[0], ya[1])
-    edges = [0, 0.25, 0.5, 1.0, 2.0, 1e9]
-    labels = ["< 0.25", "0.25–0.5", "0.5–1", "1–2", "≥ 2"]
+    return (xa[0], xa[1], ya[0], ya[1])
+
+
+def _coastal_style():
     cols = ramp(HAZ["sea"], 5)
-    cmap = ListedColormap(cols)
-    norm = BoundaryNorm([*edges[:-1], 100], cmap.N)
+    return cols, ListedColormap(cols), BoundaryNorm([*COASTAL_EDGES[:-1], 100], len(cols))
 
-    fig, axes = plt.subplots(1, 2, figsize=(W, 118 * MM))
-    fig.subplots_adjust(left=0.07, right=0.99, top=0.93, bottom=0.24, wspace=0.14)
 
-    # a: reference, WRI Aqueduct 30 arcsec, 100-year coastal depth (board pieces)
-    ref_src = BOARD / "coastal_flood_hist_kor.geojson"
-    ref = gpd.read_file(ref_src).to_crs(5179)
+def _coastal_ref(ax, extent, fig_name: str) -> None:
+    """Reference: WRI Aqueduct 30 arcsec, 100-year coastal depth (board pieces)."""
+    _, cmap, norm = _coastal_style()
+    src = BOARD / "coastal_flood_hist_kor.geojson"
+    ref = gpd.read_file(src).to_crs(5179)
     ref = ref[ref.intersects(box(extent[0], extent[2], extent[1], extent[3]))]
     ref = ref[ref["rp100"] > 0]
-    ax = axes[0]
     map_axes(ax, extent, 0.1, fine=True)
     ref.plot(ax=ax, column="rp100", cmap=cmap, norm=norm, edgecolor="none", zorder=3)
     boundaries_on_top(ax, extent, True)
     climada_cells(ax, extent)
-    panel(ax, "a", "Reference: global model, 30″ (≈ 0.9 km), 100-year flood depth")
-    num("intro_coastal", "reference pieces drawn (rp100 > 0)", len(ref), str(ref_src))
+    num(fig_name, "reference pieces drawn (rp100 > 0)", len(ref), str(src))
 
-    # b: rank 1, KHOA AHHW connected bathtub, 3 arcsec (90 m), present
-    g_src = BOARD / "coastal_khoa_kor.grid.npz"
-    z = np.load(g_src)
+
+def _coastal_khoa(ax, extent, extent_ll, fig_name: str) -> None:
+    """Rank 1: KHOA AHHW connected bathtub, 3 arcsec (90 m), present."""
+    _, cmap, norm = _coastal_style()
+    lo0, lo1, la0, la1 = extent_ll
+    src = BOARD / "coastal_khoa_kor.grid.npz"
+    z = np.load(src)
     west, north, res = float(z["west"]), float(z["north"]), float(z["res_deg"])
     state = z["state"]
     rows, cols_n = state.shape
@@ -432,7 +439,6 @@ def coastal(extent_ll=(126.45, 126.85, 35.85, 36.15)) -> None:
     lat_e = north - np.arange(r0, r1 + 1) * res
     LO, LA = np.meshgrid(lon_e, lat_e)
     X, Y = TO5179.transform(LO, LA)
-    ax = axes[1]
     map_axes(ax, extent, 0.1, fine=True)
     shown = np.ma.masked_where(~((sub == 1) & (depth > 0)), depth)
     ax.pcolormesh(X, Y, shown, cmap=cmap, norm=norm, shading="flat", zorder=3, rasterized=True)
@@ -441,12 +447,19 @@ def coastal(extent_ll=(126.45, 126.85, 35.85, 36.15)) -> None:
         ax.pcolor(X, Y, nd, facecolor=NODATA, hatch="//////", edgecolor="none", zorder=3)
     boundaries_on_top(ax, extent, True)
     climada_cells(ax, extent)
-    panel(ax, "b", "Rank 1: KHOA tide level (AHHW), sea-connected, 3″ (≈ 90 m)")
-    n_fl = int(((sub == 1) & (depth > 0)).sum())
-    n_nd = int((sub == 2).sum())
-    num("intro_coastal", "KHOA flooded cells in view", n_fl, str(g_src))
-    num("intro_coastal", "KHOA no-data cells in view", n_nd, str(g_src))
+    num(fig_name, "KHOA flooded cells in view", int(((sub == 1) & (depth > 0)).sum()), str(src))
+    num(fig_name, "KHOA no-data cells in view", int((sub == 2).sum()), str(src))
 
+
+def coastal(extent_ll=COASTAL_LL) -> None:
+    extent = _ll_extent(extent_ll)
+    cols, _, _ = _coastal_style()
+    fig, axes = plt.subplots(1, 2, figsize=(W, 118 * MM))
+    fig.subplots_adjust(left=0.07, right=0.99, top=0.93, bottom=0.24, wspace=0.14)
+    _coastal_ref(axes[0], extent, "intro_coastal")
+    panel(axes[0], "a", "Reference: global model, 30″ (≈ 0.9 km), 100-year flood depth")
+    _coastal_khoa(axes[1], extent, extent_ll, "intro_coastal")
+    panel(axes[1], "b", "Rank 1: KHOA tide level (AHHW), sea-connected, 3″ (≈ 90 m)")
     cell = Line2D(
         [],
         [],
@@ -458,7 +471,7 @@ def coastal(extent_ll=(126.45, 126.85, 35.85, 36.15)) -> None:
     for ax in axes:
         north_arrow(ax, 0.92, 0.82, 0.09)
         scale_bar(ax, 0.05, 0.05, 10)
-    hs = [Patch(fc=c, ec="none", label=lab) for c, lab in zip(cols, labels, strict=False)]
+    hs = [Patch(fc=c, ec="none", label=lab) for c, lab in zip(cols, COASTAL_LABELS, strict=False)]
     hs += [
         Patch(fc=NODATA, ec=SOFT, hatch="//////", lw=0.4, label="no data (no GLO-30 tile)"),
         cell,
@@ -484,6 +497,23 @@ def coastal(extent_ll=(126.45, 126.85, 35.85, 36.15)) -> None:
     save(fig, "intro_coastal")
 
 
+def viewer(extent_ll=COASTAL_LL) -> None:
+    """Two map-only images on identical axes for the site's swipe viewer (same extent, size and furniture)."""
+    extent = _ll_extent(extent_ll)
+    for name, draw in (
+        ("intro_viewer_ref", lambda ax: _coastal_ref(ax, extent, "intro_viewer")),
+        ("intro_viewer_khoa", lambda ax: _coastal_khoa(ax, extent, extent_ll, "intro_viewer")),
+    ):
+        fig, ax = plt.subplots(1, 1, figsize=(W * 0.62, W * 0.62 * 0.8))
+        fig.subplots_adjust(left=0.1, right=0.98, top=0.98, bottom=0.08)
+        draw(ax)
+        north_arrow(ax, 0.92, 0.82, 0.09)
+        scale_bar(ax, 0.05, 0.05, 10)
+        fig.savefig(OUT / f"{name}.png", dpi=200, facecolor="white")
+        plt.close(fig)
+        print(f"  wrote docs/img/{name}.png")
+
+
 # ---------------------------------------------------------------- figure 3: river (reference 150" only, Seomjin)
 def river(extent_ll=(127.15, 127.70, 35.05, 35.42), focus=("36520", "36530")) -> None:
     """CLIMADA 150" river-flood reference zoomed on the middle Seomjin (Gokseong, Gurye), a reach it marks wet."""
@@ -505,14 +535,6 @@ def river(extent_ll=(127.15, 127.70, 35.05, 35.42), focus=("36520", "36530")) ->
         "intro_river",
         "Gokseong + Gurye max 100-year depth (m)",
         round(float(foc_wet["rp100"].max()), 2),
-        str(src),
-    )
-    seoul = ref[ref["code"].str.startswith("11")]
-    num("intro_river", "Seoul pieces (text only)", len(seoul), str(src))
-    num(
-        "intro_river",
-        "Seoul pieces with 100- or 250-year depth > 0 (text only)",
-        int(((seoul["rp100"] > 0) | (seoul["rp250"] > 0)).sum()),
         str(src),
     )
     view = ref[ref.intersects(box(extent[0], extent[2], extent[1], extent[3])) & (ref["rp100"] > 0)]
@@ -574,7 +596,7 @@ def river(extent_ll=(127.15, 127.70, 35.05, 35.42), focus=("36520", "36530")) ->
 
 def main(argv: list[str]) -> None:
     what = argv[1] if len(argv) > 1 else "all"
-    for name, fn in (("heat", heat), ("coastal", coastal), ("river", river)):
+    for name, fn in (("heat", heat), ("coastal", coastal), ("river", river), ("viewer", viewer)):
         if what in ("all", name):
             fn()
     if NUMS:

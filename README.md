@@ -2,6 +2,8 @@
 
 **한국 자산의 물리적 기후 리스크를 공개 자료만으로 어디까지, 얼마나 촘촘하게 볼 수 있는가.**
 
+소개 사이트: **[sojin-droid.github.io/climaterisk](https://sojin-droid.github.io/climaterisk/)** (해안 침수 해상도를 밀어서 비교하는 뷰어 포함)
+
 climaterisk는 폭염·해안 침수·하천/도시 침수를 재해마다 가장 알맞은 한국 공개 자료와 방법(1순위)으로 계산합니다. 전지구 모델(CLIMADA, WRI Aqueduct)은 지우지 않고 "참고"로 함께 보여줍니다. 재해를 더한 종합 점수는 만들지 않고, 자료가 없는 곳은 0이 아니라 "값 없음"으로 남깁니다.
 
 *Physical climate risk for Korean assets from open data only: one rank-1 method per peril on Korean sources (KMA ASOS, KHOA tides, Copernicus GLO-30, the official flood hazard maps), with global models (CLIMADA, WRI Aqueduct) kept as references. Hazards are shown side by side, never summed; missing stays missing.*

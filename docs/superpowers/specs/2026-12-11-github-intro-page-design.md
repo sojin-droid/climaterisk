@@ -17,6 +17,7 @@ Today the README leads with a Tokyo tropical-cyclone example and CLIMADA global 
    4. (Dropped 2026-12-11 at the user's request: the can/cannot table and the how-we-work section. The page is the tool description, one figure per peril with its text, and the comparison table.)
    5. Developer section moved below (install, run, tests), shortened; links to docs/.
 2. **GitHub Pages site (B)**, later: the same content with larger figures and a resolution comparison viewer, built from `docs/site/` by GitHub Actions; README links to it.
+   - As built (2026-12-11): hand-written static `docs/site/index.html`, no generator. `.github/workflows/pages.yml` copies it and `docs/img/intro_*.png` into the root of the existing `gh-pages` branch (the Pages source), leaving `poster/` untouched; Pages settings unchanged. The viewer is a swipe between two map-only coastal images (`intro_viewer_ref.png`, `intro_viewer_khoa.png`) drawn on identical axes by `scripts/intro_figures.py viewer`.
 3. Repository tidy-up: description and topics updated; stale remote branches listed for the user to approve deletion.
 
 ## Figures (computed values only)

@@ -1,0 +1,52 @@
+# Publish the intro site (docs/site + the intro figures) to the gh-pages branch root.
+# The poster under gh-pages:poster/ is left as it is; only index.html and img/ are replaced.
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/site/**"
+      - "docs/img/intro_*.png"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      - name: Copy the site into gh-pages
+        run: |
+          set -euo pipefail
+          rm -rf site/img
+          mkdir -p site/img
+          cp src/docs/site/index.html site/index.html
+          cp src/docs/img/intro_*.png site/img/
+          touch site/.nojekyll
+          test -f site/poster/index.html  # the poster must still be there
+      - name: Commit and push if changed
+        working-directory: site
+        run: |
+          set -euo pipefail
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no change"
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "docs(site): publish intro page from ${GITHUB_SHA::7}"
+          git push origin gh-pages
