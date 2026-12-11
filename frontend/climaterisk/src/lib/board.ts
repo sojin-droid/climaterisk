@@ -1,8 +1,11 @@
 // Visual board (docs/VISUAL_BOARD_KO.md): REST client + colour classes for the national
 // hazard pieces. Pieces keep their hazard-grid-cell value; nothing is averaged here.
 
-/** "share" 0..1 frequency, "spei" index value, "level" a physical quantity, "ratio" a future / base change. */
-export type BoardScale = "share" | "spei" | "level" | "ratio";
+/** "share" 0..1 frequency, "spei" index value, "level" a physical quantity, "ratio" a future / base change, "difference" a future − base change (days). */
+export type BoardScale = "share" | "spei" | "level" | "ratio" | "difference";
+
+/** "main" = registry rank-1 method (1순위), "check" = its sub check (검증), "reference" = any other method (참고). */
+export type BoardMethodRole = "main" | "check" | "reference";
 
 export interface BoardKey {
   key: string;
@@ -35,9 +38,32 @@ export interface BoardMeta {
   periods_kept: number[];
   max_supported: number | null;
   record_years: number | null;
-  resolution_arcsec: number;
-  cell_km_ns: number;
-  cell_km_ew: number;
+  /** null on layers without a hazard grid (stations). */
+  resolution_arcsec: number | null;
+  cell_km_ns: number | null;
+  cell_km_ew: number | null;
+  /** "pieces" (default): grid cell x 시군구 polygons; "points": station points, no value between them. */
+  layer_kind?: "pieces" | "points" | "grid" | "floodmap";
+  /** Reading limit shown next to the values (points layers). */
+  risk_caveat?: string;
+  method_id?: string | null;
+  /** Role of the layer's method in the method registry; absent = reference. */
+  method_role?: BoardMethodRole;
+  method_rank?: 1 | null;
+  role_label?: string;
+  /** Points layers: stations drawn / stations with a value. */
+  n_stations?: number;
+  n_with_value?: Record<string, number>;
+  /** Grid layers: `[[south, west], [north, east]]` of the PNG overlay. */
+  bounds?: [[number, number], [number, number]];
+  /** Grid layers: native cell size (degrees) and the display reduction (cells per PNG pixel side). */
+  res_deg?: number;
+  display_factor?: number;
+  missing_tiles?: unknown[];
+  /** Flood-map layers: first zoom at which the polygons are fetched, and the widest view served (degrees). */
+  min_zoom?: number;
+  max_span_deg?: number;
+  families?: string[];
   hazard_source: string;
   boundary_source: string;
   use_tier: string;
@@ -67,6 +93,17 @@ export interface BoardLitpop {
 export type BoardStatus = "base_zero" | "both_zero" | "null";
 
 export const isChangeLayer = (meta: BoardMeta | null | undefined): boolean => meta?.quantity === "change";
+
+export const methodRole = (meta: BoardMeta | null | undefined): BoardMethodRole => meta?.method_role ?? "reference";
+
+export const ROLE_LABEL: Record<BoardMethodRole, string> = { main: "1순위", check: "검증", reference: "참고" };
+
+export const roleBadgeText = (meta: BoardMeta): string => {
+  const role = methodRole(meta);
+  if (role === "main") return `1순위 — 방법 등록표의 주 방법 (${meta.method_id ?? ""})`;
+  if (role === "check") return "검증 — 주 방법을 확인하는 보조 계산이며 결과가 아닙니다";
+  return "참고 — 등록표의 1순위가 아닌 다른 방법입니다. 대표값이 아니며 빈칸을 채우지 않습니다";
+};
 
 export type BoardValues = Record<string, number | null>;
 
@@ -114,6 +151,28 @@ export interface BoardCollection {
   features: BoardFeature[];
 }
 
+/** One station of a points layer (`store.geojson` on a points layer). */
+export interface BoardStationFeature {
+  type: "Feature";
+  geometry: { type: "Point"; coordinates: [number, number] };
+  properties: {
+    id: number;
+    name: string;
+    value: number | null;
+    values: BoardValues;
+    n_valid_years: number | null;
+    radiation_station_id: number | null;
+    reason: string | null;
+    /** Why a single key is null although the station is valid (`{key: text}`). */
+    key_reasons?: Record<string, string>;
+  };
+}
+
+export interface BoardStationCollection {
+  type: "FeatureCollection";
+  features: BoardStationFeature[];
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const resp = await fetch(url);
   if (!resp.ok) throw new Error(`GET ${url} → ${resp.status}`);
@@ -124,6 +183,109 @@ export const getBoardLayers = () => getJson<BoardMeta[]>("/api/board/layers");
 
 export const getBoardLookup = (layer: string, lon: number, lat: number) =>
   getJson<BoardLookup>(`/api/board/layers/${encodeURIComponent(layer)}/lookup?lon=${lon}&lat=${lat}`);
+
+/** Click answer of a grid layer: sea / land (depth per key, 0 = dry) / no data (every value null). */
+export interface GridLookup {
+  lon: number;
+  lat: number;
+  state: "sea" | "land" | "no_data";
+  values: Record<string, number | null>;
+  res_deg: number;
+}
+
+/** Error of a grid lookup: `status` 404 = outside the grid, anything else carries the server's `detail`. */
+export class GridLookupError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function getGridLookup(layer: string, lon: number, lat: number): Promise<GridLookup> {
+  const resp = await fetch(`/api/board/layers/${encodeURIComponent(layer)}/lookup?lon=${lon}&lat=${lat}`);
+  if (!resp.ok) {
+    let detail = `GET lookup → ${resp.status}`;
+    try {
+      const body = (await resp.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      // keep the status text
+    }
+    throw new GridLookupError(resp.status, detail);
+  }
+  return (await resp.json()) as GridLookup;
+}
+
+/** PNG overlay of one key of a grid layer (alpha is in the picture). */
+export const gridImageUrl = (layer: string, key: string) =>
+  `/api/board/layers/${encodeURIComponent(layer)}/image?key=${encodeURIComponent(key)}`;
+
+/** One class polygon set of a flood-map view: `code` is the SEG_CODE class (N330 ...). */
+export interface FloodmapFeature {
+  type: "Feature";
+  geometry: { type: "MultiPolygon"; coordinates: unknown };
+  properties: { code: string; band: string | null; family: string; basin: string; rp: number };
+}
+
+export interface FloodmapNoMap {
+  basin: string;
+  family: string;
+  rp: number;
+  reason: "no_file_for_rp" | "empty_file" | "map_unreadable" | "index_stale" | "crs_unsupported" | string;
+}
+
+/** Response of GET /api/board/floodmap (official flood-map polygons of one view, never stored). */
+export interface FloodmapView {
+  type: "FeatureCollection";
+  features: FloodmapFeature[];
+  layer: string;
+  rp: number;
+  files_read: string[];
+  basins_in_view: unknown;
+  no_map: FloodmapNoMap[];
+  unreadable: { file: string; reason: string }[];
+  /** Features whose class code the palette does not list (`band` null): drawn as "등급 미상", not as no data. */
+  n_unknown_class: number;
+  unknown_codes: string[];
+  notes: string[];
+}
+
+/** The server refused the view (400 / 403 / 413 / 503); `message` is its Korean `detail`. */
+export class FloodmapRefusedError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/**
+ * Flood-map polygons of the current view. The licence (공공누리 제4유형) forbids keeping them:
+ * `cache: "no-store"` and no module-level cache (unlike `getBoardGeojson`); callers keep only
+ * the latest view in component state. `bbox` is [west, south, east, north] in degrees.
+ */
+export async function getFloodmapView(
+  layer: string,
+  rp: number,
+  bbox: [number, number, number, number],
+  signal: AbortSignal,
+): Promise<FloodmapView> {
+  const url = `/api/board/floodmap?layer=${encodeURIComponent(layer)}&rp=${rp}&bbox=${bbox.map((v) => v.toFixed(5)).join(",")}`;
+  const resp = await fetch(url, { signal, cache: "no-store" });
+  if (!resp.ok) {
+    let detail = `GET floodmap → ${resp.status}`;
+    try {
+      const body = (await resp.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      // keep the status text
+    }
+    if ([400, 403, 413, 503].includes(resp.status)) throw new FloodmapRefusedError(resp.status, detail);
+    throw new Error(detail);
+  }
+  return (await resp.json()) as FloodmapView;
+}
 
 export const getBoardRegion = (layer: string, code: string) =>
   getJson<BoardRegion>(
@@ -171,6 +333,10 @@ export interface PaletteQuantity {
   zero_means_none?: boolean;
   stages?: { leq: number; step: number; name: string; label: string }[];
   above_last?: { use: string; name: string; label: string };
+  /** Class-code quantities (flood-map depth class): one class per code, `step` indexes the family ramp. */
+  codes?: Record<string, { step: number; label: string }>;
+  /** Style of a class code missing from `codes`: a ramp `step` drawn with its own lower `opacity`. */
+  unknown?: { step: number; opacity: number; label: string };
 }
 
 export interface PaletteSpec {
@@ -189,6 +355,8 @@ export interface PaletteSpec {
   perils: Record<string, string>;
   quantities: Record<string, PaletteQuantity>;
   change: { label: string; basis: string; breaks: number[]; colors: string[]; labels: string[] };
+  /** Same rule as `change`, on a difference in days. */
+  change_days: { label: string; units: string; basis: string; breaks: number[]; colors: string[]; labels: string[] };
 }
 
 export interface PaletteClass {
@@ -236,8 +404,8 @@ const num = (x: number) => String(x);
 
 /** Legend classes of a quantity in class order (spei_stage: driest first, then "없음"). */
 export function paletteClasses(spec: PaletteSpec, quantity: string, family?: string): PaletteClass[] {
-  if (quantity === "change") {
-    const ch = spec.change;
+  if (quantity === "change" || quantity === "change_days") {
+    const ch = spec[quantity];
     return ch.colors.map((color, i) => ({ upTo: ch.breaks[i] ?? null, color, label: ch.labels[i] }));
   }
   const q = quantityOf(spec, quantity);
@@ -246,6 +414,10 @@ export function paletteClasses(spec: PaletteSpec, quantity: string, family?: str
     const out: PaletteClass[] = q.stages.map((s) => ({ upTo: s.leq, color: ramp[s.step], label: s.label }));
     out.push({ upTo: null, color: spec.shared.zero.color, label: q.above_last?.label ?? "" });
     return out;
+  }
+  if (q.codes) {
+    const ramp = rampOf(spec, q);
+    return Object.values(q.codes).map((c) => ({ upTo: null, color: ramp[c.step], label: c.label }));
   }
   const ramp = rampOf(spec, q, family);
   const breaks = q.breaks ?? [];
@@ -256,6 +428,25 @@ export function paletteClasses(spec: PaletteSpec, quantity: string, family?: str
   }));
 }
 
+/**
+ * Hex colour of a class code of a `codes` quantity. null -> shared.null; a code the quantity does not
+ * list -> its `unknown` style when it defines one (an unrecognised class is not "no data"), else shared.null.
+ */
+export function codeColor(spec: PaletteSpec, quantity: string, code: string | null | undefined): string {
+  const q = quantityOf(spec, quantity);
+  const hit = code ? q.codes?.[code] : undefined;
+  if (hit) return rampOf(spec, q)[hit.step];
+  if (code && q.unknown) return rampOf(spec, q)[q.unknown.step];
+  return spec.shared.null.color;
+}
+
+/** Fill opacity of a class code: the shared fill opacity, or the `unknown` style's lower one. */
+export function codeOpacity(spec: PaletteSpec, quantity: string, code: string | null | undefined): number {
+  const q = quantityOf(spec, quantity);
+  if (code && !q.codes?.[code] && q.unknown) return q.unknown.opacity;
+  return spec.shared.fill_opacity;
+}
+
 /** Hex colour of a value (the identical rule to `climaterisk.board.palette.color`). */
 export function paletteColor(
   spec: PaletteSpec,
@@ -263,9 +454,10 @@ export function paletteColor(
   value: number | null | undefined,
   family?: string,
 ): string {
-  if (quantity === "change") {
+  if (quantity === "change" || quantity === "change_days") {
     if (isNull(value)) return spec.shared.null.color;
-    return spec.change.colors[classIndex(spec.change.breaks, value)];
+    const ch = spec[quantity];
+    return ch.colors[classIndex(ch.breaks, value)];
   }
   const q = quantityOf(spec, quantity);
   if (isNull(value)) return spec.shared.null.color;
@@ -303,6 +495,13 @@ export function fmtChange(
   if (status === "base_zero") return spec?.shared.base_zero.label ?? "기준 0 · 배율 없음";
   if (status === "both_zero") return spec?.shared.zero.label ?? "0 · 영향 없음";
   return "자료 없음";
+}
+
+/** "12.0 일/년" for a level, "+8.5일" / "−1.0일" for a difference, "값 없음" for null. */
+export function fmtDays(v: number | null | undefined, scale: BoardScale): string {
+  if (v === null || v === undefined || Number.isNaN(v)) return "값 없음";
+  if (scale === "difference") return `${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(1)}일`;
+  return `${v.toFixed(1)} 일/년`;
 }
 
 /** Stage name of a SPEI value (spec `stages[].name`, `above_last.name`). */

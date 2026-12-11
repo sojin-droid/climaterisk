@@ -250,7 +250,7 @@ test("board: change layer → grouped selector, ratio legend, status pieces, ×r
   // the selector opens on an absolute layer; absolute and change layers are separate groups
   await expect(page.getByLabel("재해 층 · Layer")).toHaveValue("river_flood_hist_kor");
   await expect(page.locator("#board-layer optgroup")).toHaveCount(2);
-  await expect(page.locator('#board-layer optgroup[label^="변화"] option')).toHaveCount(1);
+  await expect(page.locator('#board-layer optgroup[label^="참고 · Reference — 변화"] option')).toHaveCount(1);
   await page.getByLabel("재해 층 · Layer").selectOption("river_flood_change_rcp85_kor");
 
   const legend = page.getByTestId("legend");
@@ -322,9 +322,9 @@ test("board: metric layer with level + ratio keys, peril-grouped selector, perso
   );
 
   await page.goto("/?view=board");
-  // selector: absolute layers grouped by peril
-  await expect(page.locator('#board-layer optgroup[label="절대값 · Absolute — 하천 홍수"]')).toHaveCount(1);
-  await expect(page.locator('#board-layer optgroup[label="절대값 · Absolute — 폭염"] option')).toHaveCount(1);
+  // selector: fixtures carry no method_role, so every layer is 참고, grouped by peril
+  await expect(page.locator('#board-layer optgroup[label="참고 · Reference — 하천 홍수"]')).toHaveCount(1);
+  await expect(page.locator('#board-layer optgroup[label="참고 · Reference — 폭염"] option')).toHaveCount(1);
   await page.getByLabel("재해 층 · Layer").selectOption("heat_days_kor");
   await expect(page.getByTestId("badge-notes")).toContainText("델타법");
   await expect.poll(() => keys).toContain("obs_2000_2019");

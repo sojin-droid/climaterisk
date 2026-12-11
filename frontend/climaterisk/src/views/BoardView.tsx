@@ -9,6 +9,8 @@ import {
   getBoardGeojson,
   getBoardLayers,
   getBoardLookup,
+  getGridLookup,
+  GridLookupError,
   getBoardPalettes,
   getBoardRegion,
   getBoardCase,
@@ -27,8 +29,13 @@ import {
   featureCentre,
   litpopRadiusPx,
   isChangeLayer,
+  methodRole,
+  ROLE_LABEL,
+  roleBadgeText,
   keyQuantity,
   paletteClasses,
+  codeColor,
+  codeOpacity,
   paletteColor,
   rpKey,
   speiStageName,
@@ -48,9 +55,14 @@ import {
   type BoardLiteratureRow,
   type BoardCaseSummary,
   type BoardStatus,
+  type BoardStationCollection,
+  type GridLookup,
   type LadderId,
   type LadderRung,
 } from "../lib/board";
+import { CoastalGridOverlay, GridPanel } from "./board/CoastalGrid";
+import { FloodmapLayer, FloodmapPanel, type FloodmapState } from "./board/FloodmapLayer";
+import { StationList, StationPanel, UtciStationLayer, type Station } from "./board/UtciStations";
 import { OFFLINE_MAP_NOTE, useOffline } from "../lib/offline";
 
 const fmt = (v: number | null | undefined, units: string) =>
@@ -70,15 +82,25 @@ const PERIL_LABELS: Record<string, string> = {
   drought: "가뭄",
   heatwave: "폭염",
   heat_mortality: "폭염 건강",
+  pluvial_flood: "도시 침수",
 };
 const perilLabel = (p?: string) => (p && PERIL_LABELS[p]) || p || "기타";
-const ABSOLUTE_HEAD = "절대값 · Absolute";
-const CHANGE_HEAD = "변화 · Change (미래 ÷ 기준)";
+const MAIN_HEAD = "1순위 · Rank 1";
+const CHECK_HEAD = "검증 · Check";
+const REFERENCE_HEAD = "참고 · Reference";
+const REFERENCE_CHANGE_HEAD = "참고 · Reference — 변화";
 
+/** Selector groups: 1순위, 검증, then 참고 (absolute, then change layers); each split by peril. */
 function layerGroups(layers: BoardMeta[]): { label: string; layers: BoardMeta[] }[] {
   const groups = new Map<string, BoardMeta[]>();
-  for (const head of [ABSOLUTE_HEAD, CHANGE_HEAD]) {
-    for (const l of layers.filter((x) => isChangeLayer(x) === (head === CHANGE_HEAD))) {
+  const heads: [string, (x: BoardMeta) => boolean][] = [
+    [MAIN_HEAD, (x) => methodRole(x) === "main"],
+    [CHECK_HEAD, (x) => methodRole(x) === "check"],
+    [REFERENCE_HEAD, (x) => methodRole(x) === "reference" && !isChangeLayer(x)],
+    [REFERENCE_CHANGE_HEAD, (x) => methodRole(x) === "reference" && isChangeLayer(x)],
+  ];
+  for (const [head, pick] of heads) {
+    for (const l of layers.filter(pick)) {
       const label = `${head} — ${perilLabel(l.peril)}`;
       groups.set(label, [...(groups.get(label) ?? []), l]);
     }
@@ -200,7 +222,7 @@ function ResolutionLadder({
 }) {
   if (rungs.length === 0) return null;
   const extra = (id: LadderId): string => {
-    if (id === "national" && meta) return `현재 층 격자 약 ${meta.cell_km_ns.toFixed(1)}×${meta.cell_km_ew.toFixed(1)} km`;
+    if (id === "national" && meta) return (meta.cell_km_ns !== null && meta.cell_km_ew !== null ? `현재 층 격자 약 ${meta.cell_km_ns.toFixed(1)}×${meta.cell_km_ew.toFixed(1)} km` : "격자 정보 없음");
     if (id === "case" && cases.length > 0) return cases.map((c) => `${c.name.split(" · ")[0]} ${c.cell_m} m`).join(" · ");
     return "";
   };
@@ -287,7 +309,7 @@ function CasePage({
         </span>
       </div>
       <div className="hint" data-testid="case-resolution">
-        {meta ? `전국 격자(${meta.label ?? meta.layer}) 약 ${meta.cell_km_ns.toFixed(1)}×${meta.cell_km_ew.toFixed(1)} km vs 사례 ${data.cell_m} m` : `사례 ${data.cell_m} m`} — 해상도와 방법이 달라 전국 결과와 합산·비교할 수 없습니다.
+        {meta && meta.cell_km_ns !== null && meta.cell_km_ew !== null ? `전국 격자(${meta.label ?? meta.layer}) 약 ${meta.cell_km_ns.toFixed(1)}×${meta.cell_km_ew.toFixed(1)} km vs 사례 ${data.cell_m} m` : `사례 ${data.cell_m} m`} — 해상도와 방법이 달라 전국 결과와 합산·비교할 수 없습니다.
       </div>
       <ResolutionLadder rungs={rungs} active="case" meta={meta} cases={cases} />
 
@@ -475,6 +497,20 @@ function ClickLookup({ onPick }: { onPick: (lon: number, lat: number) => void })
   return null;
 }
 
+/** Publishes the settled zoom level as `data-zoom` on the map container (read by e2e: a zoom request made during a zoom animation is ignored by Leaflet). */
+function ZoomProbe() {
+  const map = useMap();
+  useEffect(() => {
+    const publish = () => map.getContainer().setAttribute("data-zoom", String(map.getZoom()));
+    publish();
+    map.on("zoomend", publish);
+    return () => {
+      map.off("zoomend", publish);
+    };
+  }, [map]);
+  return null;
+}
+
 export function BoardView({
   model,
   libraries,
@@ -498,6 +534,14 @@ export function BoardView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<BoardLookup | null>(null);
+  // points layers: the station picked from the map or the list
+  const [station, setStation] = useState<Station | null>(null);
+  const [stationListOpen, setStationListOpen] = useState(false);
+  // grid layers: the answer of the clicked native cell
+  const [gridHit, setGridHit] = useState<GridLookup | null>(null);
+  const [floodmapState, setFloodmapState] = useState<FloodmapState | null>(null);
+  // grid lookup failure text: "outside the grid" (404) or the server's reason (e.g. grid file missing)
+  const [gridError, setGridError] = useState<string | null>(null);
   // the clicked coordinate (what the lookup was asked for) and the add-as-asset form state
   const [pickedAt, setPickedAt] = useState<{ lon: number; lat: number } | null>(null);
   const [assetName, setAssetName] = useState("");
@@ -536,8 +580,8 @@ export function BoardView({
     getBoardLayers()
       .then((ls) => {
         setLayers(ls);
-        // open on an absolute layer; the change layers are the second group of the selector
-        const first = ls.find((l) => !isChangeLayer(l)) ?? ls[0];
+        // open on the first rank-1 layer; else an absolute layer (change layers come last)
+        const first = ls.find((l) => methodRole(l) === "main") ?? ls.find((l) => !isChangeLayer(l)) ?? ls[0];
         if (first) setLayerName(first.layer);
       })
       .catch((e: Error) => setError(e.message));
@@ -574,6 +618,10 @@ export function BoardView({
       });
     }
     setPicked(null);
+    setStation(null);
+    setGridHit(null);
+    setGridError(null);
+    setFloodmapState(null);
     setRegion(null);
     setOutside(false);
     setLitpopOn(false);
@@ -581,6 +629,15 @@ export function BoardView({
 
   useEffect(() => {
     if (!meta || key === null) return;
+    if (meta.layer_kind === "grid" || meta.layer_kind === "floodmap") {
+      // a grid layer is a PNG overlay (/image), a flood-map layer is fetched per view by
+      // FloodmapLayer: there is no GeoJSON to fetch
+      setFc(null);
+      setFcFor("");
+      setLoading(false);
+      setError(null);
+      return;
+    }
     let live = true;
     setLoading(true);
     setError(null);
@@ -603,6 +660,12 @@ export function BoardView({
     return [...new Set([...req, ...meta.periods_kept])].sort((a, b) => a - b);
   }, [meta]);
 
+  // newest grid click wins: an older answer, or one arriving after a layer / key switch, is dropped
+  const gridClickId = useRef(0);
+  useEffect(() => {
+    gridClickId.current += 1;
+  }, [meta, key]);
+
   const pickPoint = (lon: number, lat: number) => {
     if (!meta) return;
     setRegion(null);
@@ -610,6 +673,23 @@ export function BoardView({
     // one focus at a time on the ladder: a clicked point closes the 시군구 panel
     setSigungu(null);
     setSearchText("");
+    if (meta.layer_kind === "grid") {
+      setPicked(null);
+      const clickId = ++gridClickId.current;
+      getGridLookup(meta.layer, lon, lat)
+        .then((h) => {
+          if (clickId !== gridClickId.current) return;
+          setGridHit(h);
+          setGridError(null);
+        })
+        .catch((e: Error) => {
+          if (clickId !== gridClickId.current) return;
+          setGridHit(null);
+          setGridError(e instanceof GridLookupError && e.status === 404 ? null : e.message);
+          setOutside(true);
+        });
+      return;
+    }
     getBoardLookup(meta.layer, lon, lat)
       .then((p) => {
         setPicked(p);
@@ -693,6 +773,12 @@ export function BoardView({
   );
 
   const change = quantity === "change";
+  // difference-in-days palette (UTCI change): same rule as `change`, none of its ratio statuses
+  const changeDays = quantity === "change_days";
+  const isPoints = meta?.layer_kind === "points";
+  const isGrid = meta?.layer_kind === "grid";
+  const isFloodmap = meta?.layer_kind === "floodmap";
+  const pointsFc = isPoints && fc && meta && fcFor === `${meta.layer}|${key}` ? (fc as unknown as BoardStationCollection) : null;
 
   const style = (f?: { properties?: { value?: number | null; status?: BoardStatus | null } }): PolylineOptions => {
     if (!palettes || !quantity) return {};
@@ -740,13 +826,28 @@ export function BoardView({
           </div>
         )}
         <MapContainer center={[36.2, 127.9]} zoom={7} scrollWheelZoom preferCanvas>
+          <ZoomProbe />
           {!offline && (
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
               url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
           )}
-          {fc && meta && palettes && quantity && key !== null && fcFor === `${meta.layer}|${key}` && (
+          {isPoints && pointsFc && palettes && quantity && (
+            <UtciStationLayer key={`pt-${fcFor}|${quantity}`} fc={pointsFc} palettes={palettes} quantity={quantity} onPick={setStation} />
+          )}
+          {isGrid && meta && key !== null && meta.keys?.some((k) => k.key === key) && (
+            <CoastalGridOverlay meta={meta} keyName={key} />
+          )}
+          {isFloodmap && meta && palettes && key !== null && (
+            <FloodmapLayer
+              meta={meta}
+              rp={Number(key)}
+              palettes={palettes}
+              onState={setFloodmapState}
+            />
+          )}
+          {!isPoints && !isGrid && !isFloodmap && fc && meta && palettes && quantity && key !== null && fcFor === `${meta.layer}|${key}` && (
             <GeoJSON key={`${fcFor}|${quantity}`} data={fc as never} style={style as never} />
           )}
           {litpopOn && meta?.litpop && fc && palettes && fcFor === `${meta.layer}|${key}` && (
@@ -784,7 +885,7 @@ export function BoardView({
           {cases.map((c) => (
             <CasePin key={c.id} c={c} onOpen={(id) => c.available && askCase(id)} />
           ))}
-          <ClickLookup onPick={pickPoint} />
+          {!isPoints && !isFloodmap && <ClickLookup onPick={pickPoint} />}
         </MapContainer>
       </div>
 
@@ -835,7 +936,10 @@ export function BoardView({
                       style={{ width: "100%", textAlign: "left", fontSize: 12, ...(on ? { borderColor: "var(--accent)" } : {}) }}
                       onClick={() => activateRow(row)}
                     >
-                      <strong>{row.label}</strong>
+                      <strong>
+                        {m ? `${ROLE_LABEL[methodRole(m)]} · ` : ""}
+                        {row.label}
+                      </strong>
                       <div className="hint">
                         {headlineLabel(m, row.headline_key)} · 조각 {row.n_pieces}개 ·{" "}
                         {row.headline === null
@@ -952,11 +1056,24 @@ export function BoardView({
 
             <div aria-label="배지" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <div className="hint" data-testid="badge-resolution">
-                {metric ? (
+                {isFloodmap ? (
+                  <strong>공식 지도 원형 (격자 없음)</strong>
+                ) : isPoints ? (
+                  <strong>관측소 지점 (격자 없음) · {meta.n_stations ?? pointsFc?.features.length ?? 0}개 관측소</strong>
+                ) : isGrid && meta.resolution_arcsec !== null && meta.cell_km_ns !== null && meta.display_factor ? (
+                  <strong>
+                    지형 격자 {Math.round(meta.resolution_arcsec)}″ ≈ {Math.round(meta.cell_km_ns * 100) * 10} m (표시 그림 약 {Math.round(meta.cell_km_ns * 100) * 10 * meta.display_factor} m, 클릭 값은 {Math.round(meta.cell_km_ns * 100) * 10} m 칸)
+                  </strong>
+                ) : meta.resolution_arcsec === null || meta.cell_km_ns === null || meta.cell_km_ew === null ? (
+                  <strong>격자 정보 없음</strong>
+                ) : metric ? (
                   <strong>기상 격자 1/{Math.round(3600 / meta.resolution_arcsec)}° ≈ {meta.cell_km_ns.toFixed(1)}×{meta.cell_km_ew.toFixed(1)} km</strong>
                 ) : (
                   <strong>재해 격자 {Math.round(meta.resolution_arcsec)}″ ≈ {meta.cell_km_ns.toFixed(1)}×{meta.cell_km_ew.toFixed(1)} km</strong>
                 )}
+              </div>
+              <div className="hint" data-testid="badge-role">
+                <strong>{roleBadgeText(meta)}</strong>
               </div>
               <div className="hint" data-testid="badge-tier">
                 <strong>{meta.use_tier} — {meta.use_tier_reason}</strong>
@@ -1016,6 +1133,8 @@ export function BoardView({
                 범례 · Legend
                 {change && palettes
                   ? ` — ${palettes.change.label}`
+                  : changeDays && palettes
+                    ? ` — ${palettes.change_days.label} (${palettes.change_days.units})`
                   : quantity && palettes?.quantities[quantity]
                     ? ` — ${palettes.quantities[quantity].label} (${palettes.quantities[quantity].units})`
                     : ""}
@@ -1023,7 +1142,8 @@ export function BoardView({
               <div className="legend" data-testid="legend" style={{ display: "flex", flexDirection: "column", gap: 3, marginTop: 6 }}>
                 {palettes && (
                   <>
-                    <LegendRow color={palettes.shared.null.color} label={palettes.shared.null.label} />
+                    {/* flood map: unpainted = no map, so no "자료 없음" swatch */}
+                    {!isFloodmap && <LegendRow color={palettes.shared.null.color} label={palettes.shared.null.label} />}
                     {/* zero swatch only where 0 means "none"; stage quantities show it as their own last class */}
                     {((quantity && palettes.quantities[quantity]?.zero_means_none) || change) && (
                       <LegendRow color={palettes.shared.zero.color} label={palettes.shared.zero.label} />
@@ -1037,7 +1157,7 @@ export function BoardView({
                     )}
                   </>
                 )}
-                {palettes && quantity && !change && !palettes.quantities[quantity] && (
+                {palettes && quantity && !change && !changeDays && !palettes.quantities[quantity] && (
                   <div className="hint" role="alert">알 수 없는 색 기준: {quantity}</div>
                 )}
                 {palettes && !quantity && (
@@ -1047,13 +1167,43 @@ export function BoardView({
                   <LegendRow
                     key={`${c.color}|${c.label}`}
                     color={c.color}
-                    label={change || (quantity && palettes?.quantities[quantity]?.stages) ? c.label : `${c.label} ${palettes?.quantities[quantity ?? ""]?.units ?? ""}`}
+                    label={change || changeDays || (quantity && (palettes?.quantities[quantity]?.stages || palettes?.quantities[quantity]?.codes)) ? c.label : `${c.label} ${palettes?.quantities[quantity ?? ""]?.units ?? ""}`}
                   />
                 ))}
+                {/* flood map: shown only while the view holds a class code the palette does not list */}
+                {isFloodmap && quantity && floodmapState?.kind === "ok" && floodmapState.summary.n_unknown_class > 0 && palettes?.quantities[quantity]?.unknown && (
+                  <div data-testid="legend-unknown-class">
+                    <LegendRow
+                      color={codeColor(palettes, quantity, "?")}
+                      opacity={codeOpacity(palettes, quantity, "?")}
+                      label={palettes.quantities[quantity].unknown!.label}
+                    />
+                  </div>
+                )}
               </div>
               {change && palettes && (
                 <div className="hint" data-testid="legend-basis" style={{ marginTop: 4, fontSize: 11 }}>
                   {palettes.change.basis}
+                </div>
+              )}
+              {isFloodmap && (
+                <div className="hint" data-testid="legend-order-note" style={{ marginTop: 4 }}>
+                  등급 순서는 추정(공식 확인 전)
+                </div>
+              )}
+              {isGrid && (
+                <div className="hint" data-testid="legend-grid-note" style={{ marginTop: 4 }}>
+                  0 m 땅은 칠하지 않음
+                </div>
+              )}
+              {isPoints && meta.risk_caveat && (
+                <div className="hint" data-testid="legend-caveat" style={{ marginTop: 4 }}>
+                  {meta.risk_caveat}
+                </div>
+              )}
+              {changeDays && palettes && (
+                <div className="hint" data-testid="legend-basis" style={{ marginTop: 4, fontSize: 11 }}>
+                  {palettes.change_days.basis}
                 </div>
               )}
               {!change && quantity && palettes?.quantities[quantity]?.basis && (
@@ -1062,10 +1212,50 @@ export function BoardView({
                 </div>
               )}
               <div className="hint" style={{ marginTop: 4 }}>
-                격자 값 그대로 칠하며 평균하지 않습니다. 시군구 경계에 걸친 칸은 조각으로 나뉘고 값은 같습니다.
+                {isPoints
+                  ? "관측소 지점에만 칠합니다. 지점 사이는 보간하지 않으며 지도의 빈 곳에는 값이 없습니다."
+                  : isFloodmap
+                    ? "공식 지도의 침수심 등급을 그대로 칠합니다. 지도 파일이 없는 곳은 칠하지 않으며 다른 빈도로 대신하지 않습니다."
+                    : "격자 값 그대로 칠하며 평균하지 않습니다. 시군구 경계에 걸친 칸은 조각으로 나뉘고 값은 같습니다."}
               </div>
             </div>
 
+            {isPoints && pointsFc && (
+              <div data-testid="station-section" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div className="section-title">관측소 · Stations</div>
+                <StationList fc={pointsFc} onPick={setStation} open={stationListOpen} onToggle={setStationListOpen} />
+                {station ? (
+                  <>
+                    <StationPanel station={station} meta={meta} keys={metricKeys} spec={palettes} />
+                    {activeKey && <div className="hint" data-testid="active-key-note">지도에 표시 중: {activeKey.label}</div>}
+                  </>
+                ) : (
+                  <div className="hint">관측소를 목록에서 고르거나 지도의 원을 클릭하세요.</div>
+                )}
+              </div>
+            )}
+
+            {isFloodmap && (
+              <div data-testid="floodmap-section" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div className="section-title">홍수위험지도 · Flood map</div>
+                <FloodmapPanel state={floodmapState} meta={meta} />
+              </div>
+            )}
+
+            {isGrid && (
+              <div data-testid="grid-section" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div className="section-title">지점 조회 · Lookup</div>
+                {gridHit ? (
+                  <GridPanel hit={gridHit} meta={meta} />
+                ) : outside ? (
+                  <div className="hint" role={gridError ? "alert" : undefined} data-testid="grid-outside">{gridError ?? "이 지점은 격자 밖입니다."}</div>
+                ) : (
+                  <div className="hint">지도를 클릭하세요. (Click the map.)</div>
+                )}
+              </div>
+            )}
+
+            {!isPoints && !isGrid && !isFloodmap && (
             <div data-testid="pick-panel">
               <div className="section-title">지점 조회 · Lookup</div>
               {!picked && !outside && <div className="hint">지도를 클릭하세요. (Click the map.)</div>}
@@ -1200,6 +1390,7 @@ export function BoardView({
                 </div>
               )}
             </div>
+            )}
 
           </>
         )}
@@ -1229,10 +1420,10 @@ export function BoardView({
   );
 }
 
-function LegendRow({ color, label, outline }: { color: string; label: string; outline?: string }) {
+function LegendRow({ color, label, outline, opacity }: { color: string; label: string; outline?: string; opacity?: number }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
-      <span style={{ width: 18, height: 12, background: color, border: `1px solid ${outline ?? "var(--border)"}`, display: "inline-block" }} />
+      <span style={{ width: 18, height: 12, background: color, opacity, border: `1px solid ${outline ?? "var(--border)"}`, display: "inline-block" }} />
       {label}
     </div>
   );

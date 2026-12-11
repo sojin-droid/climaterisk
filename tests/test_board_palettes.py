@@ -80,6 +80,12 @@ def test_every_peril_has_a_family_and_quantities_are_well_formed() -> None:
             assert len(q["steps"]) == len(br) + 1, name
             assert q["steps"] == sorted(set(q["steps"])), name
             assert isinstance(q["zero_means_none"], bool), name
+        if "codes" in q:
+            ramp_len = len(FAM[q["family"]]["ramp"])
+            assert "breaks" not in q, name
+            for code, entry in q["codes"].items():
+                assert isinstance(entry["step"], int) and 0 <= entry["step"] < ramp_len, code
+                assert entry["label"].strip(), code
     ch = SPEC["change"]
     assert len(ch["colors"]) == len(ch["breaks"]) + 1 == len(ch["labels"])
     mid = ch["colors"][len(ch["colors"]) // 2]
@@ -192,4 +198,14 @@ def test_exported_layers_name_known_quantities() -> None:
         layer = store.load_layer(meta["layer"])
         for k in store.layer_keys(layer):
             q = store.key_quantity(layer, k)
-            assert q in SPEC["quantities"] or q == "change", (meta["layer"], k)
+            assert q in SPEC["quantities"] or q in {"change", "change_days"}, (meta["layer"], k)
+
+
+def test_change_days_rule() -> None:
+    cd = SPEC["change_days"]
+    assert palette.color("change_days", 0.0) == cd["colors"][3]
+    assert palette.color("change_days", 25.0) == cd["colors"][-1]
+    assert palette.color("change_days", None) == SPEC["shared"]["null"]["color"]
+    assert [c["label"] for c in palette.classes("change_days")] == cd["labels"]
+    assert math.hypot(*_oklab(cd["colors"][3])[1:]) < 0.01
+    assert palette.color("utci_days_per_year", 0.0) == SPEC["shared"]["zero"]["color"]

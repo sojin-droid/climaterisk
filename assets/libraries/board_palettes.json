@@ -1,11 +1,11 @@
 {
   "_meta": {
     "purpose": "Single colour authority for every map and legend of the visual board and the reports (docs/BOARD_COLORS_KO.md). Colour = peril family, darkness = magnitude. Class breaks are fixed per quantity and never derived from the data on screen, so a map never re-scales between return periods, years, scenarios or regions.",
-    "version": "1.1.0",
-    "updated": "2026-11-11",
+    "version": "1.2.0",
+    "updated": "2026-11-20",
     "ramp_sources": "ColorBrewer 2.0 (Brewer, Harrower 2003; Blues, Reds, RdPu, BuGn, PiYG, PRGn purple arm, BrBG brown arm), first steps of dryness and ground darkened so the lightest class stays apart from the shared zero colour",
     "checks": "tests/test_board_palettes.py: lightness strictly falls along every ramp (OKLab L), families differ by >= 10 OKLab dE x100 at ramp steps 2-4, every class colour is a step of its family ramp in ramp order, the lightest class differs from zero by >= 8, breaks strictly increase, every peril in perils.json has a family.",
-    "class_rule": "value null/NaN -> shared.null; value == 0 and zero_means_none -> shared.zero; value <= breaks[0] -> class 0; breaks[i-1] < value <= breaks[i] -> class i; value > breaks[-1] -> last class. Class i uses family ramp[steps[i]]. spei_stage: first stage (driest first) with value <= leq, else shared.zero. change: same break rule on the ratio with change.colors."
+    "class_rule": "value null/NaN -> shared.null; value == 0 and zero_means_none -> shared.zero; value <= breaks[0] -> class 0; breaks[i-1] < value <= breaks[i] -> class i; value > breaks[-1] -> last class. Class i uses family ramp[steps[i]]. spei_stage: first stage (driest first) with value <= leq, else shared.zero. change: same break rule on the ratio with change.colors; change_days: same rule on a difference in days with change_days.colors."
   },
   "shared": {
     "null": {
@@ -479,6 +479,44 @@
       "basis": "모든 재해 공통 구간. 색은 그 재해의 계열을 쓴다(색=재해). 0.01 %·0.1 %·0.5 %·1 %·5 %.",
       "status": "provisional",
       "zero_means_none": true
+    },
+    "floodmap_depth_class": {
+      "family": "water",
+      "units": "m",
+      "label": "침수심 등급 (홍수위험지도)",
+      "codes": {
+        "N330": {"step": 1, "label": "0.5 m 미만"},
+        "N331": {"step": 2, "label": "0.5 – 1.0 m"},
+        "N332": {"step": 3, "label": "1.0 – 2.0 m"},
+        "N333": {"step": 4, "label": "2.0 – 5.0 m"},
+        "N334": {"step": 5, "label": "5.0 m 이상"}
+      },
+      "unknown": {"step": 1, "opacity": 0.35, "label": "등급 미상 (코드 목록에 없음)"},
+      "status": "provisional",
+      "basis": "환경부 홍수위험지도 침수심 구간. SEG_CODE↔구간 순서는 추정(공식 미확인; floodmap_depth.BANDS)."
+    },
+    "utci_days_per_year": {
+      "family": "heat",
+      "units": "일/년",
+      "label": "UTCI ≥38 °C 일수",
+      "breaks": [
+        1,
+        5,
+        10,
+        20,
+        30
+      ],
+      "steps": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "zero_means_none": true,
+      "status": "provisional",
+      "basis": "폭염일수(heat_days_per_year)와 같은 구간 — 검증 층과 나란히 비교하기 위함. 38 °C = Bröde et al. 2012 '매우 강한 열 스트레스' 하한."
     }
   },
   "change": {
@@ -512,6 +550,38 @@
       "×2 초과"
     ],
     "basis": "ColorBrewer PiYG(색각이상 안전). 배율의 로그 대칭 구간(1/2↔2, 1/1.5↔1.5, 1/1.1↔1.1)이라 두 팔의 단계 수가 같다. 가운데는 무채색. 감소 쪽 초록은 '좋음'이 아니라 '위험 감소'. 기준이 0인 곳은 배율을 정의할 수 없으므로 null(자료 없음)이 아니라 별도 표시 '기준 0'.",
+    "status": "provisional"
+  },
+  "change_days": {
+    "label": "변화 · change (미래 − 기준, 일)",
+    "units": "일/년",
+    "breaks": [
+      -20,
+      -10,
+      -2,
+      2,
+      10,
+      20
+    ],
+    "colors": [
+      "#276419",
+      "#4d9221",
+      "#b8e186",
+      "#efefec",
+      "#f1b6da",
+      "#c51b7d",
+      "#8e0152"
+    ],
+    "labels": [
+      "−20일 이하",
+      "−20 – −10일",
+      "−10 – −2일",
+      "−2 – +2일 (변화 없음)",
+      "+2 – +10일",
+      "+10 – +20일",
+      "+20일 초과"
+    ],
+    "basis": "PiYG, 0 대칭; 변화량(차이)이라 배율 팔레트(change)와 구간이 다름.",
     "status": "provisional"
   }
 }
