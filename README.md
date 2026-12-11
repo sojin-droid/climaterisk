@@ -26,7 +26,7 @@ climaterisk는 폭염·해안 침수·하천/도시 침수를 재해마다 가�
 
 ![CLIMADA river flood 100-year depth at 150″ on the middle Seomjin River (Gokseong, Gurye)](docs/img/intro_river.png)
 
-전지구 하천홍수 모델(CLIMADA, 150″)로 섬진강 중류 곡성·구례를 보면 89개 조각 중 26개에 100년 빈도 수심이 있고 가장 깊은 값은 12.7 m입니다. 다만 칸 하나(약 4.6 km)에 수심이 하나라서, 강가 마을과 산비탈이 한 칸 안에서 같은 값을 받습니다. 같은 모델에서 서울 145개 조각은 100년·250년 빈도 모두 0 m입니다. 그래서 1순위는 환경부 **홍수위험지도 원형**입니다(하천 100·200·500년, 도시침수 100년, 공식 수심 등급). 이 지도는 공공누리 제4유형이라 그림으로 싣지 않고 저희 컴퓨터 화면에서만 엽니다. 기업에는 **자산마다 빈도별 침수 등급**을 값으로 드립니다.
+1순위는 환경부 **홍수위험지도 원형**입니다(하천 100·200·500년, 도시침수 100년, 공식 수심 등급). 이 지도는 공공누리 제4유형이라 그림으로 싣지 않고, 기업에는 자산마다 빈도별 침수 등급을 값으로 드립니다. 그림은 참고 모델인 CLIMADA 하천홍수(150″, 약 4.6 km)를 섬진강 중류 곡성·구례에서 본 것입니다. 칸 하나에 수심이 하나라서 칸 안 전체가 같은 값을 받습니다.
 
 그림에 찍힌 숫자의 출처 파일은 [`docs/img/intro_figure_numbers.csv`](docs/img/intro_figure_numbers.csv), 그림을 다시 그리는 스크립트는 [`scripts/intro_figures.py`](scripts/intro_figures.py)입니다.
 
@@ -45,25 +45,6 @@ climaterisk는 폭염·해안 침수·하천/도시 침수를 재해마다 가�
 출처: EIOPA, *CLIMADA-App Documentation* (2026-06-15) 및 [EIOPA 도구 페이지](https://www.eiopa.europa.eu/tools-and-data/open-source-tools-modelling-and-management-climate-change-risks_en); [climada.tech/delta-climate](https://climada.tech/delta-climate) (2026-12-11 확인). CLIMADA Data API는 스스로 "a 4km grid is not suitable for modelling risk at the neighborhood level"이라고 밝힙니다([climada.ethz.ch/climada-api](https://climada.ethz.ch/climada-api/)).
 
 **한 줄 요약:** CLIMADA 기반 서비스는 넓은 지역을 같은 기준(약 4–5 km)으로 봅니다. climaterisk는 한국 한 나라를 관측소·90 m·공식 지도 단위로 봅니다. 대신 위험도 지표 중심이고, 손실 금액은 일부 재해만 참고값으로 냅니다.
-
-## 할 수 있는 것과 할 수 없는 것
-
-| 할 수 있는 것 | 아직 할 수 없는 것 |
-|---|---|
-| 자산 위치별 폭염 일수(가장 가까운 관측소와 거리 함께), 해안 침수 수심(현재·+0.5·+1.0 m), 홍수지도 침수 등급(빈도별) | 방조제·제방 등 방어시설 반영 |
-| 재해마다 주 방법 + 보조 점검(불일치하면 경고) | 건물 구조·용도별 취약성으로 손실 금액 산정 (한국 손실 자료로 검증된 함수 없음) |
-| 값 없음과 0을 구분, 출처·자료 연도 명시 | 재해 합산 점수 |
-| CLIMADA·Aqueduct 전지구 결과를 참고로 나란히 제시 | 홍수위험지도 원본·그림 제공 |
-
-사용 등급(선별 S / 참고 I / 의사결정 D)은 [docs/SCOPE.md](docs/SCOPE.md)에 재해별로 적었습니다. 현재 D 등급인 재해는 없습니다.
-
-## 기업과 함께 일하는 방식
-
-1. 자산 목록(주소 또는 좌표, 용도)을 받습니다.
-2. 저희 컴퓨터에서 재해별 1순위 방법과 참고 모델로 계산합니다.
-3. 자산별 값 표(Excel)와 짧은 보고서를 드립니다. 값마다 자료·해상도·연도가 붙습니다.
-
-도구와 홍수위험지도 화면은 넘기지 않습니다.
 
 ---
 

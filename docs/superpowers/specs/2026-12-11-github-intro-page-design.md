@@ -14,9 +14,8 @@ Today the README leads with a Tokyo tropical-cyclone example and CLIMADA global 
    1. One-line claim: Korea, open data only, per-peril rank-1 method, hazard-only where no loss model is sourced.
    2. Three representative figures, one per peril (heat, coastal, river/urban flood) — see Figures.
    3. Comparison table, one row per peril × column per tool: our rank-1 method | EIOPA CLIMADA-App | delta-climate™. Columns: data source, spatial resolution, scenarios/horizons, monetary loss (yes/no), coverage. Every cell cites its source; unknown = "공개 자료에 없음" (never guessed).
-   4. "할 수 있는 것 / 할 수 없는 것": hazard-only where applicable, no defences (dikes, seawalls), no structure-level vulnerability, flood maps shown on our machine only.
-   5. How we work with a company: they send asset locations, we return computed values (table, Excel, report); the tool and flood-map overlays are not handed over.
-   6. Developer section moved below (install, run, tests), shortened; links to docs/.
+   4. (Dropped 2026-12-11 at the user's request: the can/cannot table and the how-we-work section. The page is the tool description, one figure per peril with its text, and the comparison table.)
+   5. Developer section moved below (install, run, tests), shortened; links to docs/.
 2. **GitHub Pages site (B)**, later: the same content with larger figures and a resolution comparison viewer, built from `docs/site/` by GitHub Actions; README links to it.
 3. Repository tidy-up: description and topics updated; stale remote branches listed for the user to approve deletion.
 
