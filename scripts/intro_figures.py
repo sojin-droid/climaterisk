@@ -484,9 +484,12 @@ def coastal(extent_ll=(126.45, 126.85, 35.85, 36.15)) -> None:
     save(fig, "intro_coastal")
 
 
-# ---------------------------------------------------------------- figure 3: river (reference 150" only, national)
-def river() -> None:
-    """National view of the CLIMADA 150" river-flood reference: where its 100-year depth falls, and that Seoul gets none."""
+# ---------------------------------------------------------------- figure 3: river (reference 150" only, Seomjin)
+def river(extent_ll=(127.15, 127.70, 35.05, 35.42), focus=("36520", "36530")) -> None:
+    """CLIMADA 150" river-flood reference zoomed on the middle Seomjin (Gokseong, Gurye), a reach it marks wet."""
+    lo0, lo1, la0, la1 = extent_ll
+    xa, ya = TO5179.transform([lo0, lo1], [la0, la1])
+    extent = (xa[0], xa[1], ya[0], ya[1])
     edges = [0, 0.5, 1.0, 2.0, 5.0, 1e9]
     labels = ["< 0.5", "0.5–1", "1–2", "2–5", "≥ 5"]
     cols = ramp(HAZ["flood"], 5)
@@ -494,40 +497,77 @@ def river() -> None:
     norm = BoundaryNorm([*edges[:-1], 100], cmap.N)
     src = BOARD / "river_flood_hist_kor.geojson"
     ref = gpd.read_file(src).to_crs(5179)
-    wet = ref[ref["rp100"] > 0]
-    seoul = ref[ref["code"].str.startswith("11")]
-    n_seoul, n_seoul_wet = len(seoul), int(((seoul["rp100"] > 0) | (seoul["rp250"] > 0)).sum())
-    num("intro_river", "pieces with 100-year depth > 0", len(wet), str(src))
-    num("intro_river", "Seoul pieces", n_seoul, str(src))
-    num("intro_river", "Seoul pieces with 100- or 250-year depth > 0", n_seoul_wet, str(src))
-    fig, ax = plt.subplots(1, 1, figsize=(W * 0.56, 118 * MM))
-    fig.subplots_adjust(left=0.1, right=0.98, top=0.94, bottom=0.15)
-    map_axes(ax, KOREA, 1.0)
-    wet.plot(ax=ax, column="rp100", cmap=cmap, norm=norm, edgecolor="none", zorder=3)
-    boundaries_on_top(ax, KOREA, False)
-    s_out = admin("sido")
-    s_out = s_out[s_out["SIDO_CD"] == "11"]
-    s_out.boundary.plot(ax=ax, color=INK, linewidth=1.0, zorder=8)
-    sx, sy = s_out.geometry.iloc[0].centroid.x, s_out.geometry.iloc[0].centroid.y
-    ax.annotate(
-        f"Seoul: 0 m in all {n_seoul} pieces\n(100- and 250-year)",
-        (sx, sy),
-        xytext=(-55, -48),
-        textcoords="offset points",
-        fontsize=FS_S,
-        ha="center",
-        arrowprops={"arrowstyle": "-", "color": INK, "lw": 0.5},
-        zorder=21,
-        bbox={"boxstyle": "square,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.85},
+    foc = ref[ref["code"].isin(focus)]
+    foc_wet = foc[foc["rp100"] > 0]
+    num("intro_river", "Gokseong + Gurye pieces", len(foc), str(src))
+    num("intro_river", "Gokseong + Gurye pieces with 100-year depth > 0", len(foc_wet), str(src))
+    num(
+        "intro_river",
+        "Gokseong + Gurye max 100-year depth (m)",
+        round(float(foc_wet["rp100"].max()), 2),
+        str(src),
     )
+    seoul = ref[ref["code"].str.startswith("11")]
+    num("intro_river", "Seoul pieces (text only)", len(seoul), str(src))
+    num(
+        "intro_river",
+        "Seoul pieces with 100- or 250-year depth > 0 (text only)",
+        int(((seoul["rp100"] > 0) | (seoul["rp250"] > 0)).sum()),
+        str(src),
+    )
+    view = ref[ref.intersects(box(extent[0], extent[2], extent[1], extent[3])) & (ref["rp100"] > 0)]
+    num("intro_river", "pieces drawn in view (rp100 > 0)", len(view), str(src))
+
+    fig, ax = plt.subplots(1, 1, figsize=(W * 0.62, 118 * MM))
+    fig.subplots_adjust(left=0.1, right=0.98, top=0.93, bottom=0.2)
+    map_axes(ax, extent, 0.1, fine=True)
+    view.plot(ax=ax, column="rp100", cmap=cmap, norm=norm, edgecolor="none", zorder=3)
+    boundaries_on_top(ax, extent, True)
+    climada_cells(ax, extent)
+    sg = admin("sigungu")
+    sg = sg[sg["SIGUNGU_CD"].isin(focus)]
+    sg.boundary.plot(ax=ax, color=INK, linewidth=1.0, zorder=8)
+    for _, row in sg.iterrows():
+        pt = row.geometry.representative_point()
+        ax.text(
+            pt.x,
+            pt.y,
+            {"36520": "Gokseong", "36530": "Gurye"}[row["SIGUNGU_CD"]],
+            fontsize=FS_S,
+            ha="center",
+            va="center",
+            zorder=21,
+            bbox={"boxstyle": "square,pad=0.15", "fc": "white", "ec": "none", "alpha": 0.85},
+        )
     panel(ax, "", "Reference: CLIMADA river flood, 150″ (≈ 4.6 km), 100-year depth")
-    binned_legend(ax, cols, labels, "depth (m)", loc="lower right")
-    north_arrow(ax, 0.9, 0.86)
-    scale_bar(ax, 0.06, 0.06, 100)
+    north_arrow(ax, 0.94, 0.55, 0.08)
+    scale_bar(ax, 0.6, 0.07, 10)
+    cell = Line2D(
+        [],
+        [],
+        color=INK,
+        lw=0.6,
+        ls=(0, (3, 2)),
+        label="150″ cell: CLIMADA Data API, EIOPA CLIMADA-App",
+    )
+    hs = [Patch(fc=c, ec="none", label=lab) for c, lab in zip(cols, labels, strict=False)] + [cell]
+    fig.legend(
+        handles=hs,
+        title="depth (m)",
+        loc="lower center",
+        ncol=3,
+        bbox_to_anchor=(0.55, 0.07),
+        fontsize=FS_S,
+        title_fontsize=FS_S,
+        handlelength=1.2,
+        columnspacing=1.2,
+    )
+    locator(fig, [0.83, 0.75, 0.145, 0.17], extent)
     source_line(
         fig,
         "EPSG:5179 · CLIMADA Data API river_flood historical 1980–2000, KOR, 150″ (CC BY 4.0) · cut by SGIS 2025-2Q "
-        "districts · rank 1 (official MoE flood hazard maps) is not drawn: KOGL type 4, shown on our machine only",
+        "districts · one depth per 150″ cell, so a whole cell reads as wet or dry · rank 1 (official MoE flood "
+        "hazard maps) is not drawn: KOGL type 4, shown on our machine only",
     )
     save(fig, "intro_river")
 

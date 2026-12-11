@@ -24,9 +24,9 @@ climaterisk는 폭염·해안 침수·하천/도시 침수를 재해마다 가�
 
 ### 하천·도시 침수 — 공식 지도 원형
 
-![CLIMADA river flood 100-year depth at 150″ over Korea; Seoul shows 0 m in all 145 pieces](docs/img/intro_river.png)
+![CLIMADA river flood 100-year depth at 150″ on the middle Seomjin River (Gokseong, Gurye)](docs/img/intro_river.png)
 
-전지구 하천홍수 모델(CLIMADA, 150″)은 100년·250년 빈도 모두에서 서울 145개 조각이 전부 0 m입니다. 깊은 값은 강원 산간 계곡에 모입니다. 그래서 1순위는 환경부 **홍수위험지도 원형**입니다(하천 100·200·500년, 도시침수 100년, 공식 수심 등급). 이 지도는 공공누리 제4유형이라 그림으로 싣지 않고 저희 컴퓨터 화면에서만 엽니다. 기업에는 **자산마다 빈도별 침수 등급**을 값으로 드립니다.
+전지구 하천홍수 모델(CLIMADA, 150″)로 섬진강 중류 곡성·구례를 보면 89개 조각 중 26개에 100년 빈도 수심이 있고 가장 깊은 값은 12.7 m입니다. 다만 칸 하나(약 4.6 km)에 수심이 하나라서, 강가 마을과 산비탈이 한 칸 안에서 같은 값을 받습니다. 같은 모델에서 서울 145개 조각은 100년·250년 빈도 모두 0 m입니다. 그래서 1순위는 환경부 **홍수위험지도 원형**입니다(하천 100·200·500년, 도시침수 100년, 공식 수심 등급). 이 지도는 공공누리 제4유형이라 그림으로 싣지 않고 저희 컴퓨터 화면에서만 엽니다. 기업에는 **자산마다 빈도별 침수 등급**을 값으로 드립니다.
 
 그림에 찍힌 숫자의 출처 파일은 [`docs/img/intro_figure_numbers.csv`](docs/img/intro_figure_numbers.csv), 그림을 다시 그리는 스크립트는 [`scripts/intro_figures.py`](scripts/intro_figures.py)입니다.
 

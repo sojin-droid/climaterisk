@@ -7,6 +7,9 @@ intro_heat,stations,95,<DATA_ROOT>/derived/board/heat_utci_stations_kor.board.js
 intro_coastal,reference pieces drawn (rp100 > 0),124,<DATA_ROOT>/derived/board/coastal_flood_hist_kor.geojson
 intro_coastal,KHOA flooded cells in view,32194,<DATA_ROOT>/derived/board/coastal_khoa_kor.grid.npz
 intro_coastal,KHOA no-data cells in view,0,<DATA_ROOT>/derived/board/coastal_khoa_kor.grid.npz
-intro_river,pieces with 100-year depth > 0,848,<DATA_ROOT>/derived/board/river_flood_hist_kor.geojson
-intro_river,Seoul pieces,145,<DATA_ROOT>/derived/board/river_flood_hist_kor.geojson
-intro_river,Seoul pieces with 100- or 250-year depth > 0,0,<DATA_ROOT>/derived/board/river_flood_hist_kor.geojson
+intro_river,Gokseong + Gurye pieces,89,<DATA_ROOT>/derived/board/river_flood_hist_kor.geojson
+intro_river,Gokseong + Gurye pieces with 100-year depth > 0,26,<DATA_ROOT>/derived/board/river_flood_hist_kor.geojson
+intro_river,Gokseong + Gurye max 100-year depth (m),12.7,<DATA_ROOT>/derived/board/river_flood_hist_kor.geojson
+intro_river,Seoul pieces (text only),145,<DATA_ROOT>/derived/board/river_flood_hist_kor.geojson
+intro_river,Seoul pieces with 100- or 250-year depth > 0 (text only),0,<DATA_ROOT>/derived/board/river_flood_hist_kor.geojson
+intro_river,pieces drawn in view (rp100 > 0),54,<DATA_ROOT>/derived/board/river_flood_hist_kor.geojson
