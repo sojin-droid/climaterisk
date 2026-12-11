@@ -588,8 +588,7 @@ def river(extent_ll=(127.15, 127.70, 35.05, 35.42), focus=("36520", "36530")) ->
     source_line(
         fig,
         "EPSG:5179 · CLIMADA Data API river_flood historical 1980–2000, KOR, 150″ (CC BY 4.0) · cut by SGIS 2025-2Q "
-        "districts · one depth per 150″ cell, so a whole cell reads as wet or dry · rank 1 (official MoE flood "
-        "hazard maps) is not drawn: KOGL type 4, shown on our machine only",
+        "districts · rank 1 (flood hazard maps, Ministry of Climate, Energy and Environment) not drawn: KOGL type 4",
     )
     save(fig, "intro_river")
 

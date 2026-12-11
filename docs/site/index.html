@@ -96,7 +96,7 @@
   <h1>climaterisk</h1>
   <p class="tag">공개 데이터 기반 한국 자산 물리적 기후 리스크 분석 도구.</p>
   <ul>
-    <li>재해별 1순위 방법: 한국 공개 데이터 (KMA ASOS, KHOA 조화상수, Copernicus GLO-30, 환경부 홍수위험지도)</li>
+    <li>재해별 1순위 방법: 한국 공개 데이터 (KMA ASOS, KHOA 조화상수, Copernicus GLO-30, 기후에너지환경부 홍수위험지도)</li>
     <li>전지구 모델(CLIMADA, WRI Aqueduct)은 참고값으로 병기</li>
     <li>재해 간 합산 점수 없음</li>
     <li>결측은 0이 아닌 "값 없음"으로 유지</li>
@@ -163,7 +163,7 @@
   <h2>하천·도시 침수 — 공식 지도</h2>
   <figure><img src="img/intro_river.png" alt="CLIMADA river flood 100-year depth at 150″ on the middle Seomjin River (Gokseong, Gurye)" loading="lazy"></figure>
   <ul class="text">
-    <li>1순위: 환경부 홍수위험지도 원형 (하천 100·200·500년, 도시침수 100년, 공식 수심 등급)</li>
+    <li>1순위: 기후에너지환경부 홍수위험지도 원형 (하천 100·200·500년, 도시침수 100년, 공식 수심 등급). 제공: 한강홍수통제소</li>
     <li>공공누리 제4유형 → 지도 미게재. 자산별 빈도별 침수 등급만 제공</li>
     <li>그림: 참고 모델 CLIMADA river flood (150″ ≈ 4.6 km), 섬진강 중류 곡성·구례</li>
     <li>셀당 수심 1개 → 셀 내부 전체 동일 값</li>
@@ -179,7 +179,7 @@
       <tr><th>형태</th><td class="us">분석 + 산출값 제공</td><td>무료 데스크톱 앱 (Windows), 오픈소스</td><td>상용 SaaS + API</td></tr>
       <tr><th>대상</th><td class="us">한국 자산 보유 기업</td><td>유럽 중소 보험사·감독기관</td><td>금융·보험·부동산·기업</td></tr>
       <tr><th>범위</th><td class="us">한국</td><td>유럽 (NUTS2·EEA 집계; <span class="unk">유럽 외 지원은 문서에 없음</span>)</td><td>전 세계</td></tr>
-      <tr><th>재해</th><td class="us">폭염 (UTCI), 해안 침수, 하천·도시 침수 (+ 참고: 태풍, 가뭄 등)</td><td>유럽 폭풍, 하천 홍수, 지진, 산불, 해안 침수</td><td>온도·바람·물·지반 계열 200여 개 지표</td></tr>
+      <tr><th>재해</th><td class="us">폭염 (UTCI), 해안 침수, 하천·도시 침수 (+ 참고: 태풍, 가뭄 등)</td><td>유럽 폭풍, 하천 홍수, 지진, 산불, 해안 침수</td><td>200여 개 위험 지표 (예: 빈도별 침수심·풍속, 산불 위험일수, 월평균 기온). 온도·바람·물·지반 4계열</td></tr>
       <tr><th>해상도</th><td class="us">관측소 지점 / 3″ ≈ 90 m / 공식 지도 원형</td><td>150″ ≈ 4.6 km (데이터 파일명 기준)</td><td><span class="unk">공개 정보 없음</span> ("high-resolution"만 표기)</td></tr>
       <tr><th>시나리오</th><td class="us">SSP2-4.5·SSP5-8.5 (폭염), 해수면 +0.5·+1.0 m, 지도 빈도 100–500년</td><td>과거, RCP 2.6·4.5·6.0·8.5 (유럽 폭풍·지진·산불은 과거만)</td><td>CMIP6, 2030·2050·2080 (데모 기준)</td></tr>
       <tr><th>손실액</th><td class="us">1순위는 위험도(수심·일수)만. CLIMADA 참고 모델로 연평균 손실 산출 가능</td><td>재현주기 손실, LitPop 노출</td><td>연평균 손실·꼬리 위험 (바람·홍수 등)</td></tr>
