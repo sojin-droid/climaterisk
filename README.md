@@ -4,7 +4,7 @@
 
 **Site:** [sojin-droid.github.io/climaterisk](https://sojin-droid.github.io/climaterisk/)
 
-- 재해별 1순위(rank-1) 방법: 한국 공개 데이터 (KMA ASOS, KHOA 조화상수, Copernicus GLO-30, 환경부 홍수위험지도)
+- 재해별 1순위 방법: 한국 공개 데이터 (KMA ASOS, KHOA 조화상수, Copernicus GLO-30, 환경부 홍수위험지도)
 - 전지구 모델(CLIMADA, WRI Aqueduct)은 참고값으로 병기
 - 재해 간 합산 점수 없음
 - 결측은 0이 아닌 "값 없음"으로 유지
@@ -21,20 +21,20 @@
 ![UTCI ≥38 °C days at 95 KMA ASOS stations, observed 2000–2019 and change by SSP5-8.5 2051–2060](docs/img/intro_heat.png)
 
 - 지표: 일 최고 개활지 UTCI ≥ 38 °C 일수 (5–9월)
-- 기준: 2000–2019, ASOS 95개 지점
+- 관측: 2000–2019, ASOS 95개 지점
 - 미래: SSP2-4.5 / SSP5-8.5, 2051–2060 (기상청 AR6 상세 시나리오 월 최고기온 변화량 가산)
-- 지점 간 보간 없음. 자료 기준(사용 연수 15년 이상 등) 미충족 21개 지점은 값 없음
+- 지점 간 보간 없음. 데이터 기준(사용 연수 15년 이상 등) 미충족 21개 지점은 값 없음
 - 동일 UTCI 증가 ≠ 동일 건강 위험 증가 (노출·적응 수준에 따라 다름)
 
 ### 해안 침수 (Coastal flood) — 3″ (≈ 90 m) 격자
 
 ![Coastal flood depth near Gunsan and Saemangeum: global reference at 30″ versus KHOA AHHW connected bathtub at 3″, with the 150″ CLIMADA cell grid](docs/img/intro_coastal.png)
 
-- 방법: KHOA 조화상수 기반 약최고고조면(AHHW), 바다와 연결된 저지대만 침수
-- 해상도: 3″ (≈ 90 m). 해수면 +0.5 m, +1.0 m 포함
+- 방법: KHOA 조화상수 기반 약최고고조면(AHHW) + Copernicus GLO-30 지형, 바다와 연결된 저지대만 침수
+- 시나리오: 현재, 해수면 +0.5 m, +1.0 m
 - 점선: CLIMADA Data API·EIOPA CLIMADA-App의 150″ (≈ 4.6 × 3.7 km) 셀
 - 한계: 방조제·제방 미반영 → 매립지·하구 과대 추정
-- a(100년 빈도 해일)와 b(평상시 고조)는 다른 물리량. 해상도 비교 용도
+- a(100년 빈도 해일 포함)와 b(약최고고조면, 해일 미포함)는 다른 물리량. 해상도 비교 용도
 
 ### 하천·도시 침수 (River & pluvial flood) — 공식 지도
 
@@ -49,15 +49,15 @@
 
 ## Comparison
 
-| | **climaterisk (rank 1)** | **EIOPA CLIMADA-App** | **delta-climate™ (CLIMADA Technologies)** |
+| | **climaterisk (1순위)** | **EIOPA CLIMADA-App** | **delta-climate™ (CLIMADA Technologies)** |
 |---|---|---|---|
 | 형태 | 분석 + 산출값 제공 | 무료 데스크톱 앱 (Windows), 오픈소스 | 상용 SaaS + API |
 | 대상 | 한국 자산 보유 기업 | 유럽 중소 보험사·감독기관 | 금융·보험·부동산·기업 |
 | 범위 | 한국 | 유럽 (NUTS2·EEA 집계; 유럽 외 지원은 문서에 없음) | 전 세계 |
 | 재해 | 폭염 (UTCI), 해안 침수, 하천·도시 침수 (+ 참고: 태풍, 가뭄 등) | 유럽 폭풍, 하천 홍수, 지진, 산불, 해안 침수 | 온도·바람·물·지반 계열 200여 개 지표 |
-| 해상도 | 관측소 지점 / 3″ ≈ 90 m / 공식 지도 원형 | 150″ ≈ 4.6 km (데이터 파일명 기준) | 공개 자료 없음 ("high-resolution"만 표기) |
+| 해상도 | 관측소 지점 / 3″ ≈ 90 m / 공식 지도 원형 | 150″ ≈ 4.6 km (데이터 파일명 기준) | 공개 정보 없음 ("high-resolution"만 표기) |
 | 시나리오 | SSP2-4.5·SSP5-8.5 (폭염), 해수면 +0.5·+1.0 m, 지도 빈도 100–500년 | 과거, RCP 2.6·4.5·6.0·8.5 (유럽 폭풍·지진·산불은 과거만) | CMIP6, 2030·2050·2080 (데모 기준) |
-| 손실액 | rank 1은 위험도(수심·일수)만. CLIMADA 참고 모델로 연평균 손실 산출 가능 | 재현주기 손실, LitPop 노출 | 연평균 손실·꼬리 위험 (바람·홍수 등) |
+| 손실액 | 1순위는 위험도(수심·일수)만. CLIMADA 참고 모델로 연평균 손실 산출 가능 | 재현주기 손실, LitPop 노출 | 연평균 손실·꼬리 위험 (바람·홍수 등) |
 
 Sources: EIOPA, *CLIMADA-App Documentation* (2026-06-15), [EIOPA tools page](https://www.eiopa.europa.eu/tools-and-data/open-source-tools-modelling-and-management-climate-change-risks_en); [climada.tech/delta-climate](https://climada.tech/delta-climate) (accessed 2026-12-11); [CLIMADA Data API](https://climada.ethz.ch/climada-api/): "a 4km grid is not suitable for modelling risk at the neighborhood level".
 
