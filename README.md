@@ -1,54 +1,71 @@
 # climaterisk
 
-**한국 자산의 물리적 기후 리스크를 공개 자료만으로 어디까지, 얼마나 촘촘하게 볼 수 있는가.**
+공개 데이터 기반 한국 자산 물리적 기후 리스크 분석 도구.
 
-climaterisk는 폭염·해안 침수·하천/도시 침수를 재해마다 가장 알맞은 한국 공개 자료와 방법(1순위)으로 계산합니다. 전지구 모델(CLIMADA, WRI Aqueduct)은 지우지 않고 "참고"로 함께 보여줍니다. 재해를 더한 종합 점수는 만들지 않고, 자료가 없는 곳은 0이 아니라 "값 없음"으로 남깁니다.
+**Site:** [sojin-droid.github.io/climaterisk](https://sojin-droid.github.io/climaterisk/)
 
-*Physical climate risk for Korean assets from open data only: one rank-1 method per peril on Korean sources (KMA ASOS, KHOA tides, Copernicus GLO-30, the official flood hazard maps), with global models (CLIMADA, WRI Aqueduct) kept as references. Hazards are shown side by side, never summed; missing stays missing.*
+- 재해별 1순위 방법: 한국 공개 데이터 (KMA ASOS, KHOA 조화상수, Copernicus GLO-30, 기후에너지환경부 홍수위험지도)
+- 전지구 모델(CLIMADA, WRI Aqueduct)은 참고값으로 병기
+- 재해 간 합산 점수 없음
+- 결측은 0이 아닌 "값 없음"으로 유지
 
-> 이 도구는 저희 컴퓨터에서만 운영합니다. 홍수위험지도(공공누리 제4유형)는 외부에 제공할 수 없기 때문입니다. 기업에는 계산된 값(표, Excel, 보고서)을 드립니다.
+*Physical climate risk for Korean assets from open data only: one rank-1 method per peril on Korean sources, with global models (CLIMADA, WRI Aqueduct) kept as references. Hazards are shown side by side, never summed; missing stays missing.*
 
-## 세 재해, 공개 자료로 본 해상도
+> [!NOTE]
+> 도구는 내부에서만 운영. 홍수위험지도(공공누리 제4유형)는 외부 제공 불가. 산출값(표, Excel, 보고서)만 제공.
 
-### 폭염 — 관측소 지점의 UTCI 체감 열스트레스
+## Hazards
+
+### 폭염 (Heat) — UTCI, 관측소 단위
 
 ![UTCI ≥38 °C days at 95 KMA ASOS stations, observed 2000–2019 and change by SSP5-8.5 2051–2060](docs/img/intro_heat.png)
 
-기상청 ASOS 관측소 95곳에서 일 최고 개활지 UTCI(기온·습도·바람·일사를 함께 반영한 체감 지표)가 38 °C 이상인 날을 셉니다(5–9월, 2000–2019년). 미래(SSP2-4.5, SSP5-8.5, 2051–2060년)는 기상청 AR6 상세 시나리오의 월 최고기온 변화량을 더해 계산합니다. 관측소 사이는 보간하지 않습니다. 자료 기준(사용 연수 15년 이상 등)을 채우지 못한 21곳은 "값 없음"으로 둡니다. 같은 UTCI 증가라도 지역의 건강 위험 증가는 노출과 적응 수준에 따라 다릅니다.
+- 지표: 일 최고 개활지 UTCI ≥ 38 °C 일수 (5–9월)
+- 관측: 2000–2019, ASOS 95개 지점
+- 미래: SSP2-4.5 / SSP5-8.5, 2051–2060 (기상청 AR6 상세 시나리오 월 최고기온 변화량 가산)
+- 지점 간 보간 없음. 데이터 기준(사용 연수 15년 이상 등) 미충족 21개 지점은 값 없음
+- 동일 UTCI 증가 ≠ 동일 건강 위험 증가 (노출·적응 수준에 따라 다름)
 
-### 해안 침수 — 약 90 m 격자
+### 해안 침수 (Coastal flood) — 3″ (≈ 90 m) 격자
 
 ![Coastal flood depth near Gunsan and Saemangeum: global reference at 30″ versus KHOA AHHW connected bathtub at 3″, with the 150″ CLIMADA cell grid](docs/img/intro_coastal.png)
 
-국립해양조사원 조화상수로 계산한 약최고고조면(AHHW)이 바다와 이어진 낮은 땅을 얼마나 덮는지 3″(약 90 m) 격자로 계산합니다. 해수면 +0.5 m, +1.0 m도 함께 계산합니다. 점선 칸은 CLIMADA 공개 자료와 EIOPA CLIMADA-App이 쓰는 150″(약 4.6 × 3.7 km) 칸 크기입니다. 방조제·제방은 반영하지 않으므로 매립지와 하구는 실제보다 넓게 잠깁니다. a와 b는 서로 다른 양(100년 빈도 해일 vs 평상시 고조)이라 해상도만 비교합니다.
+- 방법: KHOA 조화상수 기반 약최고고조면(AHHW) + Copernicus GLO-30 지형, 바다와 연결된 저지대만 침수
+- 시나리오: 현재, 해수면 +0.5 m, +1.0 m
+- 점선: CLIMADA Data API·EIOPA CLIMADA-App의 150″ (≈ 4.6 × 3.7 km) 셀
+- 한계: 방조제·제방 미반영 → 매립지·하구 과대 추정
+- a(100년 빈도 해일 포함)와 b(약최고고조면, 해일 미포함)는 다른 물리량. 해상도 비교 용도
 
-### 하천·도시 침수 — 공식 지도 원형
+### 하천·도시 침수 (River & pluvial flood) — 공식 지도
 
 ![CLIMADA river flood 100-year depth at 150″ on the middle Seomjin River (Gokseong, Gurye)](docs/img/intro_river.png)
 
-1순위는 환경부 **홍수위험지도 원형**입니다(하천 100·200·500년, 도시침수 100년, 공식 수심 등급). 이 지도는 공공누리 제4유형이라 그림으로 싣지 않고, 기업에는 자산마다 빈도별 침수 등급을 값으로 드립니다. 그림은 참고 모델인 CLIMADA 하천홍수(150″, 약 4.6 km)를 섬진강 중류 곡성·구례에서 본 것입니다. 칸 하나에 수심이 하나라서 칸 안 전체가 같은 값을 받습니다.
+- 1순위: 기후에너지환경부 홍수위험지도 원형 (하천 100·200·500년, 도시침수 100년, 공식 수심 등급). 제공: 한강홍수통제소
+- 공공누리 제4유형 → 지도 미게재. 자산별 빈도별 침수 등급만 제공
+- 그림: 참고 모델 CLIMADA river flood (150″ ≈ 4.6 km), 섬진강 중류 곡성·구례
+- 셀당 수심 1개 → 셀 내부 전체 동일 값
 
-그림에 찍힌 숫자의 출처 파일은 [`docs/img/intro_figure_numbers.csv`](docs/img/intro_figure_numbers.csv), 그림을 다시 그리는 스크립트는 [`scripts/intro_figures.py`](scripts/intro_figures.py)입니다.
+그림 숫자 출처: [`docs/img/intro_figure_numbers.csv`](docs/img/intro_figure_numbers.csv) · 그림 스크립트: [`scripts/intro_figures.py`](scripts/intro_figures.py)
 
-## CLIMADA 기반 서비스와 비교
+## Comparison
 
 | | **climaterisk (1순위)** | **EIOPA CLIMADA-App** | **delta-climate™ (CLIMADA Technologies)** |
 |---|---|---|---|
-| 무엇 | 한국 공개 자료 기반 분석, 결과값 제공 | 무료 데스크톱 앱(Windows), 소스 공개 | 상용 SaaS 플랫폼 + API |
-| 대상 | 한국 자산을 가진 기업 | 유럽 중소 보험사·감독기관 | 금융·보험·부동산·기업 |
-| 범위 | 한국 | 유럽(NUTS2·EEA 단위 집계; 유럽 밖 지원은 설명서에 없음) | 전 세계 |
-| 재해 | 폭염(UTCI), 해안 침수, 하천·도시 침수 (+ 참고: 태풍, 가뭄 등) | 유럽 폭풍, 하천 홍수, 지진, 산불, 해안 침수 | 온도·바람·물·지반 계열 200여 개 지표 |
-| 해상도 | 관측소 지점 / 3″ ≈ 90 m / 공식 지도 원형 | 150″ (≈ 4.6 km; 자료 파일 이름 기준) | 공개 자료에 없음 ("high-resolution"으로만 표기) |
-| 시나리오 | SSP2-4.5·SSP5-8.5 (폭염), 해수면 +0.5·+1.0 m, 지도 빈도 100–500년 | 과거, RCP 2.6·4.5·6.0·8.5 (유럽 폭풍·지진·산불은 과거만) | CMIP6 기반, 2030·2050·2080 (데모 화면 기준) |
-| 손실 금액 | 1순위는 위험도(수심·일수)만. CLIMADA 참고 모델로 연평균 손실 계산 가능 | 재현주기 손실, LitPop 노출 | 연평균 손실·꼬리 위험 (바람·홍수 등 주요 재해) |
+| 형태 | 분석 + 산출값 제공 | 무료 데스크톱 앱 (Windows), 오픈소스 | 상용 SaaS + API |
+| 대상 | 한국 자산 보유 기업 | 유럽 중소 보험사·감독기관 | 금융·보험·부동산·기업 |
+| 범위 | 한국 | 유럽 (NUTS2·EEA 집계; 유럽 외 지원은 문서에 없음) | 전 세계 |
+| 재해 | 폭염 (UTCI), 해안 침수, 하천·도시 침수 (+ 참고: 태풍, 가뭄 등) | 유럽 폭풍, 하천 홍수, 지진, 산불, 해안 침수 | 200여 개 위험 지표 (예: 빈도별 침수심·풍속, 산불 위험일수, 월평균 기온). 온도·바람·물·지반 4계열 |
+| 해상도 | 관측소 지점 / 3″ ≈ 90 m / 공식 지도 원형 | 150″ ≈ 4.6 km (데이터 파일명 기준) | 공개 정보 없음 ("high-resolution"만 표기) |
+| 시나리오 | SSP2-4.5·SSP5-8.5 (폭염), 해수면 +0.5·+1.0 m, 지도 빈도 100–500년 | 과거, RCP 2.6·4.5·6.0·8.5 (유럽 폭풍·지진·산불은 과거만) | CMIP6, 2030·2050·2080 (데모 기준) |
+| 손실액 | 1순위는 위험도(수심·일수)만. CLIMADA 참고 모델로 연평균 손실 산출 가능 | 재현주기 손실, LitPop 노출 | 연평균 손실·꼬리 위험 (바람·홍수 등) |
 
-출처: EIOPA, *CLIMADA-App Documentation* (2026-06-15) 및 [EIOPA 도구 페이지](https://www.eiopa.europa.eu/tools-and-data/open-source-tools-modelling-and-management-climate-change-risks_en); [climada.tech/delta-climate](https://climada.tech/delta-climate) (2026-12-11 확인). CLIMADA Data API는 스스로 "a 4km grid is not suitable for modelling risk at the neighborhood level"이라고 밝힙니다([climada.ethz.ch/climada-api](https://climada.ethz.ch/climada-api/)).
+Sources: EIOPA, *CLIMADA-App Documentation* (2026-06-15), [EIOPA tools page](https://www.eiopa.europa.eu/tools-and-data/open-source-tools-modelling-and-management-climate-change-risks_en); [climada.tech/delta-climate](https://climada.tech/delta-climate) (accessed 2026-12-11); [CLIMADA Data API](https://climada.ethz.ch/climada-api/): "a 4km grid is not suitable for modelling risk at the neighborhood level".
 
-**한 줄 요약:** CLIMADA 기반 서비스는 넓은 지역을 같은 기준(약 4–5 km)으로 봅니다. climaterisk는 한국 한 나라를 관측소·90 m·공식 지도 단위로 봅니다. 대신 위험도 지표 중심이고, 손실 금액은 일부 재해만 참고값으로 냅니다.
+**TL;DR** CLIMADA 기반 서비스: 광역, 균일 해상도 (약 4–5 km). climaterisk: 한국 단일 국가, 관측소·90 m·공식 지도 단위. 위험도 지표 중심, 손실액은 일부 재해만 참고값.
 
 ---
 
-# 개발자용 · For developers
+# Development
 
 코드는 GPL-3.0으로 공개합니다. 자료는 저장소에 들어 있지 않습니다(`CLIMATERISK_DATA_ROOT`, [docs/DATA_LAYOUT.md](docs/DATA_LAYOUT.md)).
 
